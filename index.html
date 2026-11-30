@@ -1733,14 +1733,29 @@ function tabMsgs(){
   const d = S.cur, r = d.rec;
   const cands = (d.match && d.match.candidates) || [];
   const opts = cands.map(c => ({ id: c.id, name: c.name })).concat(S.buyers.filter(b => !cands.some(c => c.id === b.id)).map(b => ({ id: b.id, name: b.co })));
-  $('#dbody').innerHTML = `<p class="sub">LINE用とメール用の紹介文を作ります。手数料・商流・社内メモは文章に入りません。</p>
+  $('#dbody').innerHTML = `<p class="sub">LINE用とメール用の紹介文を作ります。商流は文章に入ります（手数料・社内メモは入りません）。</p>
     <div class="row" style="margin-bottom:12px"><select id="mb" style="width:auto;max-width:100%"><option value="">宛先を指定しない</option>${opts.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select><button class="btn sm" id="mk">紹介文を作成</button></div>
     <div id="mout">${S.msg && S.msg.id === r.id ? msgHtml(S.msg) : ''}</div>`;
   $('#mk').onclick = async e => { const b = e.currentTarget; busy(b, true, '作成中…'); try { const x = await api('messages', { id: r.id, buyerId: $('#mb').value }); S.msg = Object.assign({ id: r.id }, x); $('#mout').innerHTML = msgHtml(S.msg); bindCopy(); } catch (err) { toast(err.message, 6000); } busy(b, false); };
   bindCopy();
 }
-const msgHtml = x => `<div class="two"><div><h2>LINE用</h2><pre class="msg" id="m-line">${esc(x.line)}</pre><button class="btn sm" data-copy="m-line">コピー</button></div>
-  <div><h2>メール用</h2><pre class="msg" id="m-mail">件名：${esc(x.subject)}\n\n${esc(x.body)}</pre><button class="btn sm" data-copy="m-subj" data-text="${esc(x.subject)}">件名をコピー</button> <button class="btn sm" data-copy="m-body" data-text="${esc(x.body)}">本文をコピー</button></div></div>`;
+// 紹介文に商流を入れる（「当社」「sIgNaL」は「弊社」と書く）。価格の行の後ろ、無ければ締めの段落の前に入れる
+function shoryuText(r){ return String(r.shoryu || '').trim().replace(/当社|sIgNaL/gi, '弊社'); }
+function addShoryu(t, sh){
+  t = String(t || ''); if (!sh || /商流/.test(t)) return t;
+  const L = t.split('\n'), line = '商流：' + sh;
+  let i = -1; L.forEach((l, j) => { if (/価格|万円|億円/.test(l)) i = j; });
+  if (i < 0) { for (let j = L.length - 1; j > 0; j--) if (!L[j].trim()) { i = j - 1; break; } }
+  if (i < 0) i = L.length - 1;
+  const lead = (L[i].match(/^[\s・■●◆▪︎\-－]*/) || [''])[0];
+  L.splice(i + 1, 0, lead + line); return L.join('\n');
+}
+function withShoryu(x, r){
+  const sh = shoryuText(r || {});
+  return Object.assign({}, x, { line: addShoryu(x.line, sh), body: addShoryu(x.body, sh), shOther: sh && !/^(売主(→元付)?(→[A-Z])*→弊社|弊社売主|弊社三為売主)$/.test(sh) });
+}
+const msgHtml = x => (x = withShoryu(x, (S.cur && S.cur.rec) || {}), `${x.shOther ? '<p class="sub" style="color:var(--warn,#b45309)">商流に会社名などが入っていないか確認してから送ってください。</p>' : ''}<div class="two"><div><h2>LINE用</h2><pre class="msg" id="m-line">${esc(x.line)}</pre><button class="btn sm" data-copy="m-line">コピー</button></div>
+  <div><h2>メール用</h2><pre class="msg" id="m-mail">件名：${esc(x.subject)}\n\n${esc(x.body)}</pre><button class="btn sm" data-copy="m-subj" data-text="${esc(x.subject)}">件名をコピー</button> <button class="btn sm" data-copy="m-body" data-text="${esc(x.body)}">本文をコピー</button></div></div>`);
 function bindCopy(){
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
     const el = document.getElementById(b.dataset.copy);
