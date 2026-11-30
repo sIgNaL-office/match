@@ -1739,16 +1739,11 @@ function tabMsgs(){
   $('#mk').onclick = async e => { const b = e.currentTarget; busy(b, true, '作成中…'); try { const x = await api('messages', { id: r.id, buyerId: $('#mb').value }); S.msg = Object.assign({ id: r.id }, x); $('#mout').innerHTML = msgHtml(S.msg); bindCopy(); } catch (err) { toast(err.message, 6000); } busy(b, false); };
   bindCopy();
 }
-// 紹介文に商流を入れる（「当社」「sIgNaL」は「弊社」と書く）。価格の行の後ろ、無ければ締めの段落の前に入れる
+// 紹介文の一番上に商流を入れる（「当社」「sIgNaL」は「弊社」と書く）
 function shoryuText(r){ return String(r.shoryu || '').trim().replace(/当社|sIgNaL/gi, '弊社'); }
 function addShoryu(t, sh){
-  t = String(t || ''); if (!sh || /商流/.test(t)) return t;
-  const L = t.split('\n'), line = '商流：' + sh;
-  let i = -1; L.forEach((l, j) => { if (/価格|万円|億円/.test(l)) i = j; });
-  if (i < 0) { for (let j = L.length - 1; j > 0; j--) if (!L[j].trim()) { i = j - 1; break; } }
-  if (i < 0) i = L.length - 1;
-  const lead = (L[i].match(/^[\s・■●◆▪︎\-－]*/) || [''])[0];
-  L.splice(i + 1, 0, lead + line); return L.join('\n');
+  t = String(t || ''); if (!sh || /^商流：/.test(t)) return t;
+  return '商流：' + sh + '\n\n' + t;
 }
 function withShoryu(x, r){
   const sh = shoryuText(r || {});
