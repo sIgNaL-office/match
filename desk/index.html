@@ -417,6 +417,12 @@ canvas.bandpv{max-width:100%;box-shadow:0 2px 14px rgba(0,0,0,.15);background:#f
 .sr-modal{position:fixed;inset:0;background:rgba(20,30,40,.45);z-index:150;display:flex;align-items:center;justify-content:center;padding:18px}
 .sr-mbox{background:#fff;border-radius:12px;padding:18px;max-width:520px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .sr-mtxt{font-size:13.5px;line-height:1.7}
+.ic-warn{background:#fff4e5;border:1px solid #f0c36d;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.6;color:#7a4b00;margin:8px 0 12px}
+.ic-sum{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;background:#f4f8f7;border-radius:8px;padding:10px 12px;margin-bottom:12px}
+.ic-sum b{text-align:right}.ic-sum .ic-chk{color:#c0392b;font-weight:700}
+.ic-ck{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;line-height:1.55;padding:7px 0;border-top:1px solid #eef1f0;cursor:pointer}
+.ic-ck input{margin-top:3px;width:17px;height:17px;flex:none}
+.ic-who{font-size:12.5px;color:#556;margin-top:8px}
 @media (max-width:900px){ .sr-two{grid-template-columns:1fr} .sr-ihd{flex-wrap:wrap} .sr-iact{flex-direction:row;width:100%;justify-content:space-between;align-items:center} }
 /* 物件検索：資料 */
 .sr-meta{font-size:11px;color:#55636a;margin-bottom:8px}
@@ -3233,6 +3239,39 @@ function srAsk(msg,ok="OK",ng="キャンセル"){ return new Promise(res=>{ cons
   w.innerHTML=`<div class="sr-mbox"><div class="sr-mtxt">${nl2br(msg)}</div><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost sm" data-r="0">${esc(ng)}</button><button class="btn sm" data-r="1">${esc(ok)}</button></div></div>`;
   document.body.appendChild(w); $$("[data-r]",w).forEach(b=>b.onclick=()=>{ w.remove(); res(b.dataset.r==="1"); }); }); }
 
+/* ---- 初期費用計算書：PDF作成前の担当者確認 ---- */
+function initConfirm(){ return new Promise(res=>{
+  const v=docVals("init"), c=DOCS.init.calc(v), s=staff(num(v.staff));
+  const chks=c.rows.filter(r=>r[4]==="chk").map(r=>r[0]);
+  const y=n=>comma(n)+"円";
+  const items=[
+    "賃料・管理費・敷金・礼金を、図面（または元付）の記載と照らし合わせました",
+    "仲介手数料・保証料・火災保険・鍵交換・その他費用の金額と有無を確認しました",
+    c.tbd?"契約開始日が未定（日割り家賃は別途ご案内）であることを確認しました":`入居日（${jDate(v.moveIn,true)}）と日割り家賃・前家賃の扱いを確認しました`,
+    chks.length?`「要確認」の項目（${chks.join("・")}）は、お客様に別途ご案内する前提で出力します`:"",
+    (num(v.freeRent)||num(v.parkFee))?"フリーレント・駐車場の条件を確認しました":""
+  ].filter(Boolean);
+  const w=document.createElement("div"); w.className="sr-modal";
+  w.innerHTML=`<div class="sr-mbox">
+    <div style="font-weight:700;font-size:15px">PDFを作る前に、担当者が内容を確認してください</div>
+    <div class="ic-warn">※この初期費用はAIが図面を読み取って計算したものです。読み取りや計算に誤りがある場合があります。お客様に渡す前に、必ず元の図面・条件と照らし合わせてください。</div>
+    <div class="ic-sum">
+      <span>物件</span><b>${esc(st.P.name||"（物件名未入力）")}</b>
+      <span>賃料／管理費</span><b>${y(c.rent)}／${y(c.cm)}</b>
+      <span>敷金／礼金</span><b>${num(v.deposit)}ヶ月／${num(v.keyMoney)}ヶ月</b>
+      <span>初期費用 合計</span><b>${y(c.total)}${c.tbd?"＋日割り家賃":""}</b>
+      ${chks.length?`<span>要確認</span><b class="ic-chk">${esc(chks.join("・"))}</b>`:""}
+    </div>
+    ${items.map((t,i)=>`<label class="ic-ck"><input type="checkbox" data-ic="${i}"><span>${esc(t)}</span></label>`).join("")}
+    <div class="ic-who">確認する担当者：<b>${esc(s.name||"（担当未選択）")}</b></div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost sm" data-r="0">戻って直す</button><button class="btn sm" data-r="1" disabled>確認してPDFを作成</button></div>
+  </div>`;
+  document.body.appendChild(w);
+  const ok=$('[data-r="1"]',w), cks=$$("[data-ic]",w);
+  cks.forEach(b=>b.onchange=()=>{ ok.disabled=!cks.every(x=>x.checked); });
+  $$("[data-r]",w).forEach(b=>b.onclick=()=>{ if(b.disabled) return; w.remove(); res(b.dataset.r==="1"); });
+}); }
+
 /* ================= PDF ================= */
 async function renderSheetCanvas(id){
   const host=$("#render"); host.innerHTML=DOCS[id].render(docVals(id));
@@ -3242,6 +3281,7 @@ async function renderSheetCanvas(id){
 }
 async function downloadDocs(ids,filename){
   if(!window.jspdf||!window.html2canvas) return toast("PDFライブラリを読み込めませんでした。再読み込みしてください");
+  if(ids.includes("init")&&!await initConfirm()) return;
   toast("PDFを作成中…",8000);
   try{
     const {jsPDF}=window.jspdf; const pdf=new jsPDF({unit:"mm",format:"a4"});
