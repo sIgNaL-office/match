@@ -433,6 +433,8 @@ canvas.bandpv{max-width:100%;box-shadow:0 2px 14px rgba(0,0,0,.15);background:#f
 .sr-spec th{width:120px;text-align:left;color:#6b7a80;font-weight:500;padding:4px 8px;background:#f5f8f8;border-bottom:1px solid #fff}
 .sr-spec td{padding:4px 10px;border-bottom:1px solid #eef2f2}
 .sr-cmt{margin-top:8px;background:#f1f7f4;border-left:3px solid #4d986b;padding:6px 10px;font-size:11.5px;line-height:1.7}
+.sr-det{margin-top:8px;font-size:12.5px}
+.sr-det summary{cursor:pointer;color:var(--teal);font-size:12px;margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -2770,6 +2772,16 @@ const SR_MD_SALE=[["0","ワンルーム",["11"]],["1","1K〜1LDK",["12","13","15
 const SR_TS=[["1","マンション","3002"],["2","アパート","3001"],["3","一戸建て","3003"],["s","店舗","3503"],["o","事務所","3504"]];
 /* 店舗・事務所のこだわり（アットホームのコード）。[コード, 表示, 店舗で使う, 事務所で使う, 売買でも使う] */
 const SR_BIZ_KOD=[["C02","飲食可",1,0,0],["C16","居抜き",1,0,1],["P01","1階",1,1,1],["R24","路面店",1,0,0],["C18","24時間利用可",1,1,0]];
+/* 店舗の業種（アットホームの貸店舗のみ。大分類コードを選ぶとその中の業種すべて） */
+const SR_IND=[["tp001","重飲食",[["tp101","ラーメン・中華"],["tp102","焼肉・韓国料理"],["tp103","カレー・多国籍"],["tp104","和食・寿司"],["tp105","うどん・そば"],["tp106","焼き鳥"],["tp107","鉄板焼き・お好み焼き"],["tp108","洋食・レストラン"],["tp109","居酒屋・ダイニングバー"],["tp110","パン屋・ケーキ屋"],["tp111","テイクアウト・デリバリー"]]],
+  ["tp002","軽飲食（カフェ・喫茶店など）",[]],["tp003","バー・クラブ・スナック",[]],["tp004","その他飲食店",[]],
+  ["tp005","美容・医療・介護",[["tp115","美容室・理容室"],["tp116","エステサロン"],["tp117","その他サロン"],["tp118","マッサージ・整体院"],["tp119","歯科"],["tp120","病院・クリニック"],["tp121","美容・医療・介護その他"]]],
+  ["tp006","小売・物販",[["tp122","ファッション・雑貨"],["tp123","コンビニ・ドラッグストア"],["tp124","スーパーマーケット"],["tp125","小売・物販その他"]]],
+  ["tp007","アミューズメント",[["tp126","ゲーム・パチンコ"],["tp127","カラオケ"],["tp128","ネットカフェ・漫画喫茶"],["tp129","スタジオ・ホール"],["tp130","アミューズメントその他"]]],
+  ["tp008","塾・スクール",[]],["tp009","その他",[]]];
+function srIndLabel(c){ for(const [b,l,subs] of SR_IND){ if(b===c) return l; const x=subs.find(y=>y[0]===c); if(x) return x[1]; } return c; }
+/* URLに入れる業種コード（大分類を選んだらその中の小分類は省く） */
+function srIndCodes(S){ const sel=S.ind||[]; const out=[]; SR_IND.forEach(([b,l,subs])=>{ if(sel.includes(b)) out.push(b); else subs.forEach(([c])=>{ if(sel.includes(c)) out.push(c); }); }); return out; }
 /* アットホーム 事業用の検索コード */
 const AT={rentFrom:[[5,"kc527"],[10,"kc502"],[15,"kc503"],[20,"kc504"],[25,"kc505"],[30,"kc506"],[35,"kc507"],[40,"kc508"],[45,"kc509"],[50,"kc510"],[60,"kc511"],[70,"kc512"],[80,"kc513"],[90,"kc514"],[100,"kc515"],[120,"kc516"],[140,"kc517"],[160,"kc518"],[180,"kc519"],[200,"kc520"],[250,"kc521"],[300,"kc522"],[350,"kc523"],[400,"kc524"],[450,"kc525"],[500,"kc526"]],
   rentTo:[[5,"kc627"],[10,"kc601"],[15,"kc602"],[20,"kc603"],[25,"kc604"],[30,"kc605"],[35,"kc606"],[40,"kc607"],[45,"kc608"],[50,"kc609"],[60,"kc610"],[70,"kc611"],[80,"kc612"],[90,"kc613"],[100,"kc614"],[120,"kc615"],[140,"kc616"],[160,"kc617"],[180,"kc618"],[200,"kc619"],[250,"kc620"],[300,"kc621"],[350,"kc622"],[400,"kc623"],[450,"kc624"],[500,"kc625"]],
@@ -2803,7 +2815,7 @@ const SR_OPT={
 /* 上限：入力値以上で一番小さい選択肢（なければ上限なし）／下限：入力値以下で一番大きい選択肢（なければ下限なし） */
 function srHi(v,L){ v=num(v); if(!v) return null; for(const o of L) if(Number(o)>=v-1e-9) return o; return null; }
 function srLo(v,L){ v=num(v); if(!v) return null; let r=null; for(const o of L) if(Number(o)<=v+1e-9) r=o; return r; }
-const srDefault=m=>({pref:"tokyo",cities:[],kind:m==="sale"?"mchuko":"",ts:[],kod:[],pmin:"",pmax:"",md:[],area:"",land:"",walk:"",age:"",memo:""});
+const srDefault=m=>({pref:"tokyo",cities:[],kind:m==="sale"?"mchuko":"",ts:[],kod:[],ind:[],indAsk:false,pmin:"",pmax:"",md:[],area:"",land:"",walk:"",age:"",memo:""});
 /* 店舗・事務所の判定 */
 function srBiz(S){ return st.mode==="rent"?S.ts.filter(t=>t==="s"||t==="o"):(S.kind==="store"?["s"]:S.kind==="office"?["o"]:[]); }
 function srResOn(S){ if(st.mode!=="rent") return !srBiz(S).length; return S.ts.some(t=>/^[123]$/.test(t))||!srBiz(S).length; }
@@ -2883,7 +2895,9 @@ function srLinksBiz(S){
     const path=(rent?"rent_":"buy_")+(t==="s"?"store":"office");
     if(!slugs.length) return out.push({site:"アットホーム",label:`${nm[t]}（このサイトは選んだ市区町村の指定ができません）`,u:""});
     const k=kod.map(x=>SR_BIZ_KOD.find(y=>y[0]===x)[1]);
-    out.push({site:"アットホーム",label:`${rent?"貸":"売"}${nm[t]}（条件つき${k.length?"・"+k.join("・"):""}）`,u:`https://www.athome.co.jp/${path}/${S.pref}/list/?pref=${P[1]}&cities=${slugs.join(",")}&basic=${basic.join(",")}${kod.length?"&kod="+kod.join(","):""}&q=1`,full:true}); });
+    const ind=rent&&t==="s"?srIndCodes(S):[]; if(ind.length&&S.indAsk) ind.push("tp999");
+    const il=srIndCodes(S).map(srIndLabel); const indTxt=rent&&t==="s"&&il.length?`・業種：${il.length>3?il.slice(0,3).join("、")+`ほか${il.length-3}`:il.join("、")}`:"";
+    out.push({site:"アットホーム",label:`${rent?"貸":"売"}${nm[t]}（条件つき${k.length?"・"+k.join("・"):""}${indTxt}）`,u:`https://www.athome.co.jp/${path}/${S.pref}/list/?pref=${P[1]}&cities=${slugs.join(",")}&basic=${basic.join(",")}${kod.length?"&kod="+kod.join(","):""}${ind.length?"&ind="+ind.join(","):""}&q=1`,full:true}); });
   // HOME'S：市区町村ごと（店舗・事務所をまとめて）
   const hq=[]; const add=(k,v)=>{ if(v!==null&&v!==undefined&&v!=="") hq.push(encodeURIComponent(`cond[${k}]`)+"="+encodeURIComponent(v)); };
   types.forEach(t=>add(`mbg][${rent?(t==="s"?"3503":"3504"):(t==="s"?"1501":"1502")}`,rent?(t==="s"?"3503":"3504"):(t==="s"?"1501":"1502")));
@@ -2893,6 +2907,7 @@ function srLinksBiz(S){
   C.slice(0,12).forEach(c=>{ if(c.s) out.push({site:"HOME'S",label:`${c.n}（${types.map(t=>nm[t]).join("・")}・条件つき）`,u:`https://www.homes.co.jp/${rent?"chintai/office":"office"}/${S.pref}/${c.s}-city/list/`+(hq.length?"?"+hq.join("&"):""),full:true}); });
   const lost=srKodFor(S,types).filter(k=>k!=="P01").map(k=>SR_BIZ_KOD.find(y=>y[0]===k)[1]);
   if(lost.length) notes.push(`「${lost.join("・")}」はアットホームだけで絞り込めます（HOME'Sには同じ条件がないため、HOME'Sはその条件を外して開きます）。`);
+  if(srIndCodes(S).length&&types.includes("s")) notes.push(rent?"業種の絞り込みはアットホームの貸店舗だけに入ります（HOME'Sには業種の条件がありません）。":"");
   notes.push("SUUMO・Yahoo!不動産には店舗・事務所の検索がないため、アットホーム・HOME'Sで開きます。");
   return {out,notes};
 }
@@ -2908,7 +2923,7 @@ function srCondText(S){
   const md=srResOn(S)?(rent?SR_MD_RENT:SR_MD_SALE).filter(x=>S.md.includes(x[0])).map(x=>x[1]).join("・"):"";
   const kodT=srBiz(S).length?srKodFor(S,srBiz(S)).map(k=>SR_BIZ_KOD.find(y=>y[0]===k)[1]).join("・"):"";
   const price=rent?(S.pmin||S.pmax?`賃料 ${S.pmin?S.pmin+"万円":""}〜${S.pmax?S.pmax+"万円":""}`:""):(S.pmin||S.pmax?`価格 ${S.pmin?manYen(S.pmin):""}〜${S.pmax?manYen(S.pmax):""}`:"");
-  return [`【${rent?"賃貸":"売買"}の検索条件】`,`エリア：${P[0]} ${C.map(c=>c.n).join("・")||"（未選択）"}`,`種別：${kind}`,price,md&&`間取り：${md}`,kodT&&`こだわり：${kodT}`,
+  return [`【${rent?"賃貸":"売買"}の検索条件】`,`エリア：${P[0]} ${C.map(c=>c.n).join("・")||"（未選択）"}`,`種別：${kind}`,price,md&&`間取り：${md}`,kodT&&`こだわり：${kodT}`,rent&&S.ts.includes("s")&&srIndCodes(S).length&&`業種：${srIndCodes(S).map(srIndLabel).join("、")}${S.indAsk?"（業種要相談の物件も含む）":""}`,
     S.area&&`${!rent&&/^h|land/.test(S.kind)?"建物面積":"面積"}：${S.area}㎡以上`,!rent&&S.land&&`土地面積：${S.land}㎡以上`,S.walk&&`駅徒歩：${S.walk}分以内`,S.age&&`築年数：${S.age}年以内`,S.memo&&`その他：${S.memo}`].filter(Boolean).join("\n");
 }
 
@@ -2931,6 +2946,10 @@ function viewSearch(v){
     </div>
     ${rent?`<div class="sr-lab">種別・用途</div><div class="sr-chips">${SR_TS.map(([k,t])=>chip("ts",k,S.ts.includes(k),t)).join("")}</div>`:""}
     ${srBiz(S).length?`<div class="sr-lab">店舗・事務所のこだわり</div><div class="sr-chips">${SR_BIZ_KOD.filter(d=>rent||d[4]).map(([k,t])=>chip("kod",k,S.kod.includes(k),t)).join("")}</div>`:""}
+    ${rent&&S.ts.includes("s")?`<div class="sr-lab">出店する業種 <span class="muted">（複数可。アットホームの貸店舗で絞り込みます）</span></div>
+      <div class="sr-chips">${SR_IND.map(([c,l])=>chip("ind",c,S.ind.includes(c),l)).join("")}${chip("indAsk","1",S.indAsk,"業種要相談の物件も含める")}</div>
+      <details class="sr-det" ${st.srDetOpen||SR_IND.some(([b,l,subs])=>subs.some(x=>S.ind.includes(x[0])))?"open":""}><summary>業種を細かく選ぶ（ラーメン・美容室・クリニックなど）</summary>
+      ${SR_IND.filter(x=>x[2].length).map(([b,l,subs])=>`<div class="sr-gt" style="margin-top:6px"><span>${esc(l)}</span>${S.ind.includes(b)?`<span class="muted" style="font-weight:400">（「${esc(l)}」をまとめて選択中）</span>`:""}</div><div class="sr-chips">${subs.map(([c,t])=>chip("ind",c,S.ind.includes(c)||S.ind.includes(b),t)).join("")}</div>`).join("")}</details>`:""}
     ${(!rent&&S.kind==="land")||!srResOn(S)?"":`<div class="sr-lab">間取り</div><div class="sr-chips">${(rent?SR_MD_RENT:SR_MD_SALE).map(([k,t])=>chip("md",k,S.md.includes(k),t)).join("")}</div>`}
     <div class="sr-lab">市区町村 <span class="muted">（複数選べます。選択中：<b id="srCnt">${S.cities.length}</b>）</span> <button class="btn sm ghost" id="srCityClr" style="padding:2px 8px">選択を外す</button></div>
     <div class="sr-cities">${groups.map(G=>`<div class="sr-g"><div class="sr-gt"><span>${esc(G.g)}</span><button class="sr-all" data-g="${esc(G.g)}">まとめて選ぶ</button></div><div class="sr-chips">${G.list.map(c=>chip("city",c.c,S.cities.includes(c.c),c.n.replace(/^(横浜市|川崎市|相模原市|さいたま市|千葉市)/,""))).join("")}</div></div>`).join("")}</div>
@@ -2977,11 +2996,19 @@ function viewSearch(v){
   const rerender=()=>viewSearch($("#view"));
   $$("[data-srv]",v).forEach(el=>el.addEventListener(el.tagName==="SELECT"?"change":"input",()=>{ const k=el.dataset.srv; S[k]=el.value;
     if(k==="pref") S.cities=[]; if(k==="kind"&&S.kind==="land") S.md=[]; srSave(); if(k==="pref"||k==="kind") return rerender(); srPaintLinks(); }));
-  $$("[data-sr]",v).forEach(el=>el.addEventListener("change",()=>{ const k=el.dataset.sr, arr=k==="city"?S.cities:S[k];
+  $$("[data-sr]",v).forEach(el=>el.addEventListener("change",()=>{ const k=el.dataset.sr;
+    if(k==="indAsk"){ S.indAsk=el.checked; el.parentElement.classList.toggle("on",el.checked); srSave(); return srPaintLinks(); }
+    if(k==="ind"){ S.ind=S.ind||[]; const big=SR_IND.find(x=>x[0]===el.value), parent=SR_IND.find(x=>x[2].some(y=>y[0]===el.value));
+      if(big){ const i=S.ind.indexOf(el.value); if(el.checked&&i<0){ S.ind.push(el.value); big[2].forEach(([c])=>{ const j=S.ind.indexOf(c); if(j>=0) S.ind.splice(j,1); }); } if(!el.checked&&i>=0) S.ind.splice(i,1); }
+      else if(parent){ const bi=S.ind.indexOf(parent[0]); if(bi>=0){ S.ind.splice(bi,1); parent[2].forEach(([c])=>{ if(c!==el.value) S.ind.push(c); }); } else { const i=S.ind.indexOf(el.value); if(el.checked&&i<0) S.ind.push(el.value); if(!el.checked&&i>=0) S.ind.splice(i,1); }
+        if(parent[2].every(([c])=>S.ind.includes(c))){ S.ind=S.ind.filter(c=>!parent[2].some(y=>y[0]===c)); S.ind.push(parent[0]); } }
+      srSave(); return rerender(); }
+    const arr=k==="city"?S.cities:S[k];
     const i=arr.indexOf(el.value); if(el.checked&&i<0) arr.push(el.value); if(!el.checked&&i>=0) arr.splice(i,1);
     el.parentElement.classList.toggle("on",el.checked); $("#srCnt").textContent=S.cities.length; srSave(); if(k==="ts"&&/^[so]$/.test(el.value)) return rerender(); srPaintLinks(); }));
   $$(".sr-all",v).forEach(b=>b.onclick=()=>{ const G=groups.find(x=>x.g===b.dataset.g); const all=G.list.every(c=>S.cities.includes(c.c));
     G.list.forEach(c=>{ const i=S.cities.indexOf(c.c); if(all&&i>=0) S.cities.splice(i,1); if(!all&&i<0) S.cities.push(c.c); }); srSave(); rerender(); });
+  const det=$(".sr-det",v); if(det) det.addEventListener("toggle",()=>{ st.srDetOpen=det.open; });
   $("#srCityClr").onclick=()=>{ S.cities=[]; srSave(); rerender(); };
   $("#srReset").onclick=()=>{ st.sr[st.mode]=srDefault(st.mode); srSave(); rerender(); };
   $("#srCopy").onclick=async()=>{ const t=$("#srCond").value; try{ await navigator.clipboard.writeText(t); toast("条件をコピーしました"); }catch(e){ const ta=$("#srCond"); ta.removeAttribute("readonly"); ta.select(); try{document.execCommand("copy"); toast("条件をコピーしました");}catch(_){toast("文面を長押ししてコピーしてください");} ta.setAttribute("readonly",""); } };
