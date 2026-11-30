@@ -97,6 +97,7 @@ h2{font-family:var(--font-d);font-size:16px;margin:0 0 10px}
 .item .t{font-weight:700}
 .item .m{font-size:12.5px;color:var(--muted);display:block}
 .price{font-family:var(--font-m);font-variant-numeric:tabular-nums;font-weight:500;text-align:right;white-space:nowrap}
+.price .reg{display:block;font-size:11.5px;font-weight:400;color:var(--muted);margin-top:2px}
 .chip{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-left:6px;font-weight:500;vertical-align:1px;white-space:nowrap}
 .chip.priv{border-color:var(--s);color:var(--s)}
 .chip.need{border-color:var(--warn-fg);color:var(--warn-fg);background:var(--warn-bg)}
@@ -374,12 +375,17 @@ function staleBanner(){
   if (!xs.length) return '';
   return `<div class="dupbox"><b>前回の接触から1か月が経過した飛び込み案件（${xs.length}件）</b><ul>${xs.map(r => `<li><a data-stale="${esc(r.id)}">${esc(r.title || r.addr || r.id)}</a>　${r.lastContact ? '最終接触 ' + esc(r.lastContact) + '（' + daysSince(r.lastContact) + '日前）' : 'まだ接触の記録がありません（登録 ' + esc(String(r.created).slice(0, 10)) + '）'}</li>`).join('')}</ul></div>`;
 }
+// 一覧に出す登録日（例：登録 2026/11/27）
+function regDate(r){
+  const m = String(r.created || '').match(/(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})/);
+  return `<span class="reg">${m ? '登録 ' + m[1] + '/' + ('0' + m[2]).slice(-2) + '/' + ('0' + m[3]).slice(-2) : '登録日 要確認'}</span>`;
+}
 function tobiItem(r){
   return `<button class="item" data-id="${esc(r.id)}">
     <span class="rank ${r.rank || 'none'}">${esc(r.rank || '－')}</span>
     <span style="min-width:0"><span class="t">${esc(r.title || r.addr || '（案件名 要確認）')}</span>${isStale(r) ? '<span class="chip newc">1か月経過</span>' : ''}${pubChip(r)}<span class="chip">${esc(r.status || '未接触')}</span>
       <span class="m">${esc([ownersSum(r.owners), '担当 ' + userName(r.owner), r.lastContact ? '最終接触 ' + r.lastContact : '接触の記録なし', r.nextAt && '次回 ' + r.nextAt].filter(Boolean).join('・'))}</span></span>
-    <span class="price">${r.exitPrice ? '出口 ' + yen(r.exitPrice) : '出口価格 未入力'}</span></button>`;
+    <span class="price">${r.exitPrice ? '出口 ' + yen(r.exitPrice) : '出口価格 未入力'}${regDate(r)}</span></button>`;
 }
 // 種別での絞り込み（「一棟収益」などはまとめて探せる）
 const TYPE_GROUPS = [['一棟収益', /一棟|ビル|アパート/], ['区分', /区分/], ['土地', /土地|用地/], ['戸建', /戸建|一戸建/], ['店舗・事務所', /店舗|事務所/], ['ホテル', /ホテル/]];
@@ -532,12 +538,12 @@ function renderList(){
         <span class="rank ${r.rank || 'none'}">${esc(r.rank || '－')}</span>
         <span style="min-width:0"><span class="t">${esc(r.title || '（物件名 要確認）')}</span>${isNew(r) ? '<span class="chip newc">NEW</span>' : ''}${recentNtc(r, '価格変更') ? '<span class="chip need">価格変更</span>' : ''}${pubChip(r)}${webChip(r)}${valChip(r)}${(r.dups || []).length ? '<span class="chip need">重複あり</span>' : ''}${r.status && r.status !== '販売中' ? `<span class="chip">${esc(r.status)}</span>` : ''}${missingReq('deal', r) ? '<span class="chip need">要確認あり</span>' : ''}
           <span class="m">${esc([r.shubetsu, '担当 ' + userName(r.owner), webLabel(r), r.shoryu, '回答' + (S.respCount[r.id] || 0) + '件'].filter(Boolean).join('・'))}</span></span>
-        <span class="price">${yen(r.price)}</span></button>` : `
+        <span class="price">${yen(r.price)}${regDate(r)}</span></button>` : `
       <button class="item" data-id="${esc(r.id)}">
         <span class="rank ${r.rank || 'none'}">${esc(r.rank || '－')}</span>
         <span style="min-width:0"><span class="t">${esc(r.client || '（顧客名 要確認）')}</span>${isNew(r) ? '<span class="chip newc">NEW</span>' : ''}${pubChip(r)}${r.status && r.status !== '探索中' ? `<span class="chip">${esc(r.status)}</span>` : ''}${missingReq('need', r) ? '<span class="chip need">要確認あり</span>' : ''}
           <span class="m">${esc([r.types, r.area, '担当 ' + userName(r.owner)].filter(Boolean).join('・'))}</span></span>
-        <span class="price">${esc(r.budget ? r.budget + '万円' : '予算要確認')}</span></button>`).join('')
+        <span class="price">${esc(r.budget ? r.budget + '万円' : '予算要確認')}${regDate(r)}</span></button>`).join('')
       : `<div class="empty">${rows.length ? '条件に合う案件はありません。' : (k === 'deal' ? 'まだ売り情報がありません。上の「登録」から、販売図面などの資料を入れて最初の案件を登録してください。' : k === 'tobi' ? 'まだ飛び込みの案件がありません。「登録 → 飛び込み（地上げ）」から登録できます。' : 'まだ買ニーズがありません。「登録 → 買ニーズ」から、買主の文面やスクショで登録できます。')}</div>`;
     document.querySelectorAll('#rows .item').forEach(b => b.onclick = () => go('detail', { dkind: k, did: b.dataset.id, dtab: k === 'deal' ? 'gaiyo' : k === 'tobi' ? 'owners' : 'info' }));
   };
