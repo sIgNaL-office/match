@@ -658,10 +658,10 @@ function drawSumikaBand(g, x0, y0, W, bh, info) {
   let fs = U * 0.11; g.font = F(700, fs); const mx = Math.max(...lines.map(l => g.measureText(l[0]).width)); if (mx > rw) fs *= rw / mx;
   lines.forEach((l, i) => { g.font = F(l[1], fs); g.fillText(l[0], rx, cy + U * 0.04 + i * fs * 1.5); });
   // 中央（所在地・免許）
-  const mid = ['東京都港区六本木6-10-1 六本木ヒルズ森タワー16F', '宅地建物取引業 東京都知事（1）第109339号'];
+  const mid = ['東京都港区六本木6-10-1 六本木ヒルズ森タワー16F', 'TEL 03-6824-5428', '宅地建物取引業 東京都知事（1）第109339号'];
   const mw = rx - x - pad; let mfs = U * 0.12; g.fillStyle = '#333'; g.font = F(500, mfs);
   const mmx = Math.max(...mid.map(t => g.measureText(t).width)); if (mmx > mw) { mfs *= mw / mmx; g.font = F(500, mfs); }
-  mid.forEach((t, i) => g.fillText(t, x, cy + (i - 0.5) * mfs * 1.7));
+  mid.forEach((t, i) => g.fillText(t, x, cy + (i - (mid.length - 1) / 2) * mfs * 1.6));
   g.restore();
 }
 async function zumenTool() {
@@ -685,7 +685,6 @@ async function zumenTool() {
   const auto = s0 => { const b = detectBand(s0); if (!b) return { top: 0.88, h: 0.12 }; const t = Math.max(0.5, b.top - 0.006); return { top: t, h: Math.min(0.3, Math.max(0.05, 1 - t)) }; };
   let band = saved || auto(src);
   modal(`<div class="row"><b class="grow">図面（${esc(plabel(p))}）</b><button class="btn small ghost" onclick="closeModal()">閉じる</button></div>
-    ${p.adOK !== '可' ? '<div class="alert ng">広告掲載の可否が「可」になっていません。お客様用の図面を渡す前に、元付に転載の可否を確認してください。</div>' : ''}
     <div class="row" style="margin:8px 0"><button class="btn small ghost" id="zOrig">業者帯のまま</button><button class="btn small" id="zCust">お客様用（Sumikaの帯）</button>${pageCount > 1 ? `<select id="zPage" style="width:auto">${Array.from({ length: pageCount }, (_, i) => `<option value="${i}">${i + 1}ページ目</option>`).join('')}</select>` : ''}</div>
     <div class="ed"><div><canvas id="zC" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line);touch-action:none"></canvas><p class="muted" id="zHint">図面をタップすると、その位置を帯の上端にします。</p></div>
     <div id="zPanel"></div></div>
