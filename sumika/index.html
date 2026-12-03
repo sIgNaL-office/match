@@ -607,6 +607,141 @@ async function pickUpload(no) {
   } catch (err) { $('#upTarget').innerHTML = `<div class="err">${esc(err.message)}</div>`; }
 }
 
+/* ===== 図面（業者帯のまま／お客様用の帯に差し替え） ===== */
+const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const t = document.createElement('script'); t.src = src; t.onload = res; t.onerror = () => rej(new Error('部品を読み込めませんでした。電波の良いところでもう一度お試しください')); document.head.appendChild(t); });
+const LIB = { pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js', jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', qr: 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js' };
+/* 図面の下の業者帯を探す（sIgNaL deskと同じ考え方）。見つかれば下から何%かを返す */
+function detectBand(src) {
+  const W = 600, H = Math.round(src.height * W / src.width), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.drawImage(src, 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data;
+  const ink = new Float32Array(H), run = new Float32Array(H);
+  for (let y = 0; y < H; y++) { let n = 0, cur = 0, best = 0; for (let x = 0; x < W; x++) { const k = (y * W + x) * 4, r = d[k], gg = d[k + 1], b = d[k + 2]; const on = ((r + gg + b) / 3 < 215) || (Math.max(r, gg, b) - Math.min(r, gg, b) > 40); if (on) { n++; cur++; if (cur > best) best = cur; } else cur = 0; } ink[y] = n / W; run[y] = best / W; }
+  const isLine = y => run[y] > 0.8 || ink[y] > 0.75, isBlank = y => ink[y] < 0.012 && run[y] < 0.05;
+  let yb = H - 1; while (yb > H * 0.6 && isBlank(yb)) yb--;
+  if (yb < H * 0.8) return null;
+  const minH = Math.round(H * 0.055), lim = Math.round(H * 0.70);
+  for (let y = yb - minH; y > lim; y--) {
+    if (isLine(y)) { let t = y; while (t > 0 && isLine(t - 1)) t--; return { top: t / H, bottom: (yb + 1) / H }; }
+    if (isBlank(y)) { let t = y; while (t > 0 && isBlank(t - 1)) t--; if (y - t + 1 >= Math.max(3, H * 0.005)) { let top = Math.max(t, y - 1);
+        for (let k = t - 1; k >= Math.max(0, t - 1 - Math.ceil(H * 0.015)); k--) { if (!isLine(k)) continue; let th = 0, q = k; while (q > 0 && isLine(q)) { th++; q--; } if (th <= Math.max(3, H * 0.006) && ink[q] < 0.05) top = q + 1; break; }
+        return { top: top / H, bottom: (yb + 1) / H }; }
+      y = t; }
+  }
+  return null;
+}
+const HOUSE = new Path2D('M3 22 30 4l27 18'), WIN = new Path2D('M25 20a5 5 0 0 1 10 0v4H25z');
+/* お客様用の帯（Sumika｜棲み家・株式会社sIgNaL） */
+function drawSumikaBand(g, x0, y0, W, bh, info) {
+  g.save();
+  g.fillStyle = '#fff'; g.fillRect(x0, y0, W, bh);
+  const lw = Math.max(2, bh * 0.035), gr = g.createLinearGradient(x0, 0, x0 + W, 0); gr.addColorStop(0, '#1c1c1c'); gr.addColorStop(1, '#8a6a44');
+  g.fillStyle = gr; g.fillRect(x0, y0, W, lw);
+  const U = Math.min(bh * 0.9, W * 0.1), pad = U * 0.18, cy = y0 + lw + (bh - lw) / 2, F = (w, px) => `${w} ${px}px "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif`;
+  g.textBaseline = 'middle'; g.fillStyle = '#1c1c1c';
+  // ロゴ（家のマーク）
+  let x = x0 + pad * 1.5; const ms = U * 0.72 / 48;
+  g.save(); g.translate(x, cy - 24 * ms); g.scale(ms, ms); g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#1c1c1c'; g.stroke(HOUSE); g.fill(WIN); g.fillRect(25, 26, 4.5, 5); g.fillRect(30.5, 26, 4.5, 5); g.restore();
+  x += 60 * ms + pad;
+  g.font = F(800, U * 0.3); g.fillText('Sumika', x, cy - U * 0.14); const w1 = g.measureText('Sumika').width;
+  g.font = F(500, U * 0.2); g.fillText('｜棲み家', x + w1 + U * 0.04, cy - U * 0.13);
+  g.font = F(600, U * 0.115); g.fillStyle = '#8a6a44'; g.fillText('株式会社sIgNaL', x, cy + U * 0.2);
+  g.font = F(800, U * 0.3); x += Math.max(w1 + U * 0.85, U * 1.7) + pad * 1.4;
+  // 右側（取引態様・担当・QR）
+  const qs = Math.min(bh - lw - pad * 1.2, U * 0.9), qx = x0 + W - pad * 1.4 - qs, rw = Math.min(W * 0.22, U * 2.4), rx = qx - pad - rw;
+  if (info.qr) { g.drawImage(info.qr, qx, cy - qs / 2, qs, qs); }
+  const bxh = U * 0.24, by = cy - U * 0.4;
+  g.fillStyle = '#1c1c1c'; g.fillRect(rx, by, rw * 0.44, bxh); g.strokeStyle = '#1c1c1c'; g.lineWidth = Math.max(1, U * 0.012); g.strokeRect(rx, by, rw, bxh);
+  g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = F(700, U * 0.11); g.fillText('取引態様', rx + rw * 0.22, by + bxh / 2);
+  g.fillStyle = '#1c1c1c'; g.font = F(800, U * 0.13); g.fillText(info.torihiki || '仲介', rx + rw * 0.72, by + bxh / 2);
+  g.textAlign = 'left';
+  const lines = [['担当：' + (info.tanto || ''), 700], [info.qr ? 'お問い合わせは公式LINEから →' : '', 500]].filter(l => l[0]);
+  let fs = U * 0.11; g.font = F(700, fs); const mx = Math.max(...lines.map(l => g.measureText(l[0]).width)); if (mx > rw) fs *= rw / mx;
+  lines.forEach((l, i) => { g.font = F(l[1], fs); g.fillText(l[0], rx, cy + U * 0.04 + i * fs * 1.5); });
+  // 中央（所在地・免許）
+  const mid = ['東京都港区六本木6-10-1 六本木ヒルズ森タワー16F', '宅地建物取引業 東京都知事（1）第109339号'];
+  const mw = rx - x - pad; let mfs = U * 0.12; g.fillStyle = '#333'; g.font = F(500, mfs);
+  const mmx = Math.max(...mid.map(t => g.measureText(t).width)); if (mmx > mw) { mfs *= mw / mmx; g.font = F(500, mfs); }
+  mid.forEach((t, i) => g.fillText(t, x, cy + (i - 0.5) * mfs * 1.7));
+  g.restore();
+}
+async function zumenTool() {
+  const p = S.cur.prop, d = p.data;
+  modal('<div class="center" style="min-height:40vh"><span><span class="spin"></span> 図面を読み込み中…</span></div>');
+  let blob, mime, name, pages = [], pdfDoc = null;
+  try {
+    const r = await api('file', { no: p.no, id: d.zumenId }); mime = r.mime || d.zumenMime || ''; name = r.name || (p.no + '_募集図面'); blob = b64ToBlob(r.b64, mime);
+    if (/pdf/.test(mime)) {
+      await loadScript(LIB.pdf); pdfjsLib.GlobalWorkerOptions.workerSrc = LIB.worker;
+      pdfDoc = await pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
+    } else { const img = await loadImage(blob); const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); pages = [c]; }
+  } catch (err) { closeModal(); return fail(err); }
+  const pageCount = pdfDoc ? pdfDoc.numPages : 1;
+  const getPage = async i => { if (pages[i]) return pages[i]; const pg = await pdfDoc.getPage(i + 1), vp0 = pg.getViewport({ scale: 1 }), sc = Math.min(4, 2600 / Math.max(vp0.width, vp0.height)), vp = pg.getViewport({ scale: sc }); const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return pages[i] = c; };
+  const tn = d.tanto || p.tanto || '';
+  let qr = null; try { await loadScript(LIB.qr); const q = qrcode(0, 'M'); q.addData(S.settings.line || ''); q.make(); const n = q.getModuleCount(), m = 8, c = document.createElement('canvas'); c.width = c.height = (n + 2) * m; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let cc = 0; cc < n; cc++) if (q.isDark(r, cc)) g.fillRect((cc + 1) * m, (r + 1) * m, m, m); qr = c; } catch (e) {}
+  const info = { tanto: tn, qr, torihiki: '仲介' };
+  let pi = 0, src = await getPage(0);
+  const saved = (d.band && d.band[0]) || null;
+  const auto = s0 => { const b = detectBand(s0); if (!b) return { top: 0.88, h: 0.12 }; const t = Math.max(0.5, b.top - 0.006); return { top: t, h: Math.min(0.3, Math.max(0.05, 1 - t)) }; };
+  let band = saved || auto(src);
+  modal(`<div class="row"><b class="grow">図面（${esc(plabel(p))}）</b><button class="btn small ghost" onclick="closeModal()">閉じる</button></div>
+    ${p.adOK !== '可' ? '<div class="alert ng">広告掲載の可否が「可」になっていません。お客様用の図面を渡す前に、元付に転載の可否を確認してください。</div>' : ''}
+    <div class="row" style="margin:8px 0"><button class="btn small ghost" id="zOrig">業者帯のまま</button><button class="btn small" id="zCust">お客様用（Sumikaの帯）</button>${pageCount > 1 ? `<select id="zPage" style="width:auto">${Array.from({ length: pageCount }, (_, i) => `<option value="${i}">${i + 1}ページ目</option>`).join('')}</select>` : ''}</div>
+    <div class="ed"><div><canvas id="zC" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line);touch-action:none"></canvas><p class="muted" id="zHint">図面をタップすると、その位置を帯の上端にします。</p></div>
+    <div id="zPanel"></div></div>
+    <div id="zOut" class="row" style="margin-top:8px"></div>`);
+  let mode = 'cust';
+  const cv = $('#zC'), cx = cv.getContext('2d');
+  const compose = (s0, max) => {
+    const k = max ? Math.min(1, max / Math.max(s0.width, s0.height)) : 1, W = Math.round(s0.width * k), H = Math.round(s0.height * k);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(s0, 0, 0, W, H);
+    if (mode === 'cust') { const y0 = Math.round(band.top * H), bh = Math.round(band.h * H); g.fillStyle = '#fff'; g.fillRect(0, y0, W, Math.max(bh, H - y0 > bh && band.top + band.h >= 0.985 ? H - y0 : bh)); drawSumikaBand(g, 0, y0, W, bh, info); }
+    return c;
+  };
+  const draw = () => { const c = compose(src, 1100); cv.width = c.width; cv.height = c.height; cx.drawImage(c, 0, 0); };
+  const panel = () => {
+    $('#zOrig').className = 'btn small' + (mode === 'orig' ? '' : ' ghost'); $('#zCust').className = 'btn small' + (mode === 'cust' ? '' : ' ghost');
+    $('#zHint').hidden = mode !== 'cust';
+    $('#zPanel').innerHTML = mode === 'cust'
+      ? `<div class="sl"><span>帯の上端</span><input type="range" min="50" max="98" step="0.1" value="${(band.top * 100).toFixed(1)}" data-z="top"><span data-zv="top">${(band.top * 100).toFixed(1)}%</span></div>
+         <div class="sl"><span>帯の高さ</span><input type="range" min="4" max="30" step="0.1" value="${(band.h * 100).toFixed(1)}" data-z="h"><span data-zv="h">${(band.h * 100).toFixed(1)}%</span></div>
+         <div class="row" style="margin:6px 0"><button class="btn small ghost" data-nudge="-0.2">▲ 上へ</button><button class="btn small ghost" data-nudge="0.2">▼ 下へ</button><button class="btn small ghost" id="zAuto">業者帯に自動で合わせる</button></div>
+         <p class="muted">業者帯がすっかり隠れる位置・高さにしてから保存してください。位置はこの物件に記録され、次に開いたときも同じになります。</p>
+         <div class="row"><button class="btn" id="zPdf">お客様用PDFを保存</button><button class="btn ghost" id="zJpg">画像（JPEG）で保存</button></div>`
+      : `<p class="muted">元付から届いたままの図面です（業者向け）。</p><button class="btn" id="zDlOrig">業者帯のまま保存</button>`;
+    document.querySelectorAll('[data-z]').forEach(r => r.oninput = () => { band[r.dataset.z] = Number(r.value) / 100; document.querySelector(`[data-zv="${r.dataset.z}"]`).textContent = Number(r.value).toFixed(1) + '%'; draw(); });
+    document.querySelectorAll('[data-nudge]').forEach(b => b.onclick = () => { band.top = L.clamp(band.top + Number(b.dataset.nudge) / 100, 0.5, 0.98); panel(); draw(); });
+    if ($('#zAuto')) $('#zAuto').onclick = () => { band = auto(src); panel(); draw(); toast(detectBand(src) ? '業者帯に合わせました' : '業者帯を見つけられなかったので、下12%にしました'); };
+    if ($('#zPdf')) $('#zPdf').onclick = e => out(e.currentTarget, 'pdf');
+    if ($('#zJpg')) $('#zJpg').onclick = e => out(e.currentTarget, 'jpg');
+    if ($('#zDlOrig')) $('#zDlOrig').onclick = () => offer(new File([blob], name, { type: mime || 'application/octet-stream' }));
+  };
+  const offer = f => {
+    const can = navigator.canShare && navigator.canShare({ files: [f] });
+    $('#zOut').innerHTML = (can ? '<button class="btn small" id="zShare">共有・保存</button>' : '') + `<a class="btn small ghost" download="${esc(f.name)}" href="${URL.createObjectURL(f)}">ファイルとして保存</a><span class="muted">${esc(f.name)}</span>`;
+    if (can) $('#zShare').onclick = () => navigator.share({ files: [f] }).catch(er => { if (er.name !== 'AbortError') toast('保存できませんでした：' + er.message); });
+  };
+  const out = async (btn, kind) => {
+    busy(btn, true, '作成中…');
+    try {
+      const c = compose(src), base = `${p.no}_${(d.name || p.name || '物件').replace(/[\\/:*?"<>|]/g, '')}_図面_お客様用`;
+      if (kind === 'jpg') offer(new File([await canvasBlob(c, 0.92)], base + '.jpg', { type: 'image/jpeg' }));
+      else {
+        await loadScript(LIB.jspdf); const { jsPDF } = window.jspdf, land = c.width > c.height, pw = land ? 297 : 210, ph = land ? 210 : 297;
+        const pdf = new jsPDF({ orientation: land ? 'l' : 'p', unit: 'mm', format: 'a4' }), r = Math.min(pw / c.width, ph / c.height), w = c.width * r, h = c.height * r;
+        pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', (pw - w) / 2, (ph - h) / 2, w, h);
+        offer(new File([pdf.output('blob')], base + '.pdf', { type: 'application/pdf' }));
+      }
+      saveData({ band: [{ top: band.top, h: band.h }] }).catch(() => {});
+    } catch (err) { fail(err); } finally { busy(btn, false); }
+  };
+  cv.onclick = e => { if (mode !== 'cust') return; const r = cv.getBoundingClientRect(); band.top = L.clamp((e.clientY - r.top) / r.height, 0.5, 0.98); panel(); draw(); };
+  $('#zOrig').onclick = () => { mode = 'orig'; $('#zOut').innerHTML = ''; panel(); draw(); };
+  $('#zCust').onclick = () => { mode = 'cust'; $('#zOut').innerHTML = ''; panel(); draw(); };
+  if ($('#zPage')) $('#zPage').onchange = async e => { pi = Number(e.target.value); src = await getPage(pi); draw(); };
+  panel(); draw();
+}
+
 /* ===== 物件の詳細 ===== */
 function openProp(no, tab) {
   $('#app').innerHTML = '<div class="center"><span><span class="spin"></span> 読み込み中…</span></div>';
@@ -639,14 +774,14 @@ function tabGaiyo() {
     <div id="gf">${formHtml(d)}</div>
     <button class="btn full" id="gSave">保存</button></div>
     <div class="card"><b>募集図面</b><p class="muted">${d.zumenId ? '保存済み' : 'まだありません'}</p><div class="row">
-      ${d.zumenId ? '<button class="btn small ghost" id="gZ">図面を開く</button>' : ''}
+      ${d.zumenId ? '<button class="btn small" id="gZ">図面を開く（業者帯／お客様用）</button>' : ''}
       <label class="btn small ghost">${d.zumenId ? '図面を差し替える' : '図面を追加'}<input type="file" id="gZf" accept="application/pdf,image/*" hidden></label>
       <a class="btn small ghost" href="${esc(p.folderUrl)}" target="_blank">ドライブのフォルダ</a></div></div>`;
   $('#gSave').onclick = async e => {
     const b = e.currentTarget, data = readForm($('#gf')); data.tanto = $('#gTanto').value;
     busy(b, true, '保存中…'); try { await saveData(data, { adOK: $('#gAd').value }); toast('保存しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); }
   };
-  if ($('#gZ')) $('#gZ').onclick = async e => { const b = e.currentTarget; busy(b, true, '開いています…'); try { const r = await api('file', { no: p.no, id: d.zumenId }); window.open(URL.createObjectURL(b64ToBlob(r.b64, r.mime)), '_blank'); } catch (err) { fail(err); } finally { busy(b, false); } };
+  if ($('#gZ')) $('#gZ').onclick = () => zumenTool();
   $('#gZf').onchange = async e => {
     const f = e.target.files[0]; if (!f) return; toast('図面を保存しています…', 8000);
     try {
