@@ -408,7 +408,7 @@ function menu() {
   modal(`<h2>${esc(S.me.name)}${S.me.admin ? '（管理者）' : ''}</h2><p class="muted">${esc(S.me.email)}</p>
     ${S.sheetUrl ? `<p><a class="btn ghost full" href="${esc(S.sheetUrl)}" target="_blank">管理用スプレッドシート（利用者・設定）</a></p>` : ''}
     ${S.rootUrl ? `<p><a class="btn ghost full" href="${esc(S.rootUrl)}" target="_blank">写真の保存フォルダ（Googleドライブ）</a></p>` : ''}
-    <label class="f"><span>写真の縦横比（新しく追加する写真）</span><select id="mRatio">${['3:4', '4:5', '1:1', '9:16', '4:3', '16:9', 'orig'].map(r => `<option value="${r}" ${S.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>
+    <label class="f"><span>写真の縦横比（新しく追加する写真）</span><select id="mRatio">${['3:4', '4:5', '1:1', '9:16', 'orig'].map(r => `<option value="${r}" ${S.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>
     <p><button class="btn ghost full" onclick="ls.set('sm_ratio',$('#mRatio').value);S.ratio=$('#mRatio').value;closeModal();toast('保存しました')">比率を保存</button></p>
     <p><button class="btn ghost full" onclick="closeModal();showLogin()">ログアウト</button></p><p><button class="btn full" onclick="closeModal()">閉じる</button></p>`);
 }
@@ -823,7 +823,7 @@ function tabPhoto() {
         <button class="btn small ghost" id="pDet">映り込みを自動チェック</button>
         <button class="btn small ghost" id="pOrd">AIで並べ替え</button>
         <button class="btn small ghost" id="pAll">${S.sel.ids.size ? '選択を外す' : '先頭20枚を選択'}</button>
-        <select id="pRatio" style="width:auto;padding:6px 8px;font-size:14px">${[['', '比率：そのまま'], ['4:3', '4:3（横）'], ['16:9', '16:9（横）'], ['3:4', '3:4（縦）'], ['9:16', '9:16（縦）']].map(([v, l]) => `<option value="${v}" ${S.dlRatio === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select id="pRatio" style="width:auto;padding:6px 8px;font-size:14px">${[['', '比率：そのまま'], ['3:4', '3:4（縦）'], ['9:16', '9:16（縦）']].map(([v, l]) => `<option value="${v}" ${S.dlRatio === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="btn small" id="pSave" ${S.sel.ids.size ? '' : 'disabled'}>選択した写真を端末に保存</button></div>
       <p class="muted">枠付きの1枚目が表紙です（★で表紙にする、◀ ▶で並べ替え）。「編集」で1枚ずつ調整・ぼかしができます。インスタは1投稿20枚までです。</p>
       <div class="photos">${ph.map((x, i) => `<div class="pt ${i === 0 ? 'cover' : ''}" data-t="${x.t}" style="${S.thumbs[x.t] ? `background-image:url(data:image/jpeg;base64,${S.thumbs[x.t]})` : ''}">
@@ -965,7 +965,7 @@ async function editor(idx) {
     $('#mAdj').className = 'btn small' + (mode === 'adj' ? '' : ' ghost'); $('#mBlur').className = 'btn small' + (mode === 'blur' ? '' : ' ghost');
     $('#eHint').textContent = mode === 'blur' ? '写真の上を指でなぞって、ぼかす範囲を囲んでください。' : '';
     $('#ePanel').innerHTML = mode === 'adj'
-      ? `<label class="f"><span>縦横比</span><select id="eR">${['3:4', '4:5', '1:1', '9:16', '4:3', '16:9', 'orig'].map(r => `<option value="${r}" ${p.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>` +
+      ? `<label class="f"><span>縦横比</span><select id="eR">${['3:4', '4:5', '1:1', '9:16', 'orig'].map(r => `<option value="${r}" ${p.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>` +
         SL.map(([k, l, a, b, s]) => `<div class="sl"><span>${l}</span><input type="range" min="${a}" max="${b}" step="${s}" value="${p[k] == null ? (k === 'zoom' ? 1 : 0) : p[k]}" data-p="${k}"><span data-v="${k}">${p[k] == null ? '' : Math.round(p[k] * 100) / 100}</span></div>`).join('') +
         '<p class="muted">色相・彩度は変えません。比率や位置を変えたときは、ぼかしの位置も確認してください。</p>'
       : `<p class="muted">ぼかし ${p.blurs.length}か所</p>${p.blurs.map((b, i) => `<div class="row" style="margin:4px 0"><span class="grow">${i + 1}. ${esc(b.what || '手動')}</span><button class="btn small ghost" data-rm="${i}">削除</button></div>`).join('')}`;
