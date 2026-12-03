@@ -395,7 +395,7 @@ const wakeLock = { l: null, async on() { try { this.l = await navigator.wakeLock
 
 /* ===== ログイン ===== */
 function showLogin() {
-  $('#hdr').hidden = true; ls.set('sm_token', ''); TOKEN = '';
+  $('#hdr').hidden = true; ls.set('sm_token', ''); ls.set('sm_init', ''); TOKEN = '';
   $('#app').innerHTML = `<div class="center">${LOGO}<h1>Sumika -棲み家-</h1>
     ${/^https:/.test(CFG.LOGIN_URL) ? `<p class="muted">Googleアカウントで本人確認をしてから開きます。</p><a class="btn" href="${esc(CFG.LOGIN_URL)}">Googleアカウントで開始</a><p class="muted">確認は30日ごとに1回です。</p>`
     : `<p class="muted">接続先の設定がまだ終わっていません。設定手順書の「アプリに接続先を書き込む」を行ってください。</p>`}</div>`;
@@ -418,16 +418,21 @@ function closeModal() { $('#modal').innerHTML = ''; document.body.style.overflow
 /* ===== 起動 ===== */
 function boot() {
   if (!TOKEN) { showLogin(); return; }
+  // 前回の一覧をすぐ表示して、最新の内容は裏で読み込む
+  let shown = false;
+  try { const c = JSON.parse(ls.get('sm_init') || 'null'); if (c && c.me) { Object.assign(S, c); $('#hdr').hidden = false; shown = true; if (!/^#\d{4}/.test(location.hash)) go('list'); } } catch (e) {}
   api('init').then(d => {
     Object.assign(S, d);
+    try { ls.set('sm_init', JSON.stringify(d)); } catch (e) {}
     $('#hdr').hidden = false;
     const h = location.hash.match(/^#(\d{4})(?:\/(\w+))?/);
-    if (h) openProp(h[1], h[2]); else go('list');
+    if (shown && !h) { if (S.view === 'list' && !(document.activeElement && document.activeElement.id === 'q')) renderList(); }
+    else if (h) openProp(h[1], h[2]); else go('list');
     const a = alerts();
     if ((a.stale.length || a.end.length) && !sessionStorage.getItem('sm_alert')) { sessionStorage.setItem('sm_alert', '1'); alertModal(a); }
-  }).catch(e => { if (!/ログイン|登録されていません/.test(e.message)) $('#app').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn" onclick="boot()">もう一度読み込む</button>`; });
+  }).catch(e => { if (shown && !/ログイン|登録されていません/.test(e.message)) { toast('最新の内容を読み込めませんでした：' + e.message, 5000); return; } if (!/ログイン|登録されていません/.test(e.message)) $('#app').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn" onclick="boot()">もう一度読み込む</button>`; });
 }
-function refreshList() { return api('init').then(d => Object.assign(S, d)); }
+function refreshList() { return api('init').then(d => { Object.assign(S, d); try { ls.set('sm_init', JSON.stringify(d)); } catch (e) {} }); }
 function go(v) {
   S.view = v; $('#nList').classList.toggle('on', v === 'list'); $('#nNew').classList.toggle('on', v === 'new'); $('#nUp').classList.toggle('on', v === 'upload');
   if (v === 'list') { history.replaceState(null, '', location.pathname); renderList(); }
