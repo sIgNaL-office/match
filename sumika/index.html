@@ -258,14 +258,14 @@ L.autoParams = (px, w, h) => {
   if (n > 50) { const m = (sr + sg + sb) / 3 / n; wb = [m / (sr / n), m / (sg / n), m / (sb / n)].map(x => L.clamp(1 + (x - 1) * 0.6, 0.9, 1.1)); }
   const total = px.length / 4, pct = p => { let c = 0; for (let i = 0; i < 256; i++) { c += hist[i]; if (c >= total * p) return i / 255; } return 1; };
   const bp = Math.min(pct(0.003), 0.08), wp = Math.max(pct(0.995), 0.85), med = L.clamp((pct(0.5) - bp) / (wp - bp), 0.05, 0.95);
-  const gamma = L.clamp(Math.log(0.5) / Math.log(med), 0.6, 1.1);
+  const gamma = L.clamp(Math.log(0.58) / Math.log(med), 0.5, 1.05); // 明るめ
   const p10 = pct(0.1), clip = 1 - (function () { let c = 0; for (let i = 0; i < 250; i++) c += hist[i]; return c / total; })();
-  return { wb, bp, wp, exposure: Math.round(-100 * Math.log2(gamma)), shadows: p10 < 0.12 ? 40 : 20, highlights: clip > 0.03 ? -30 : -10, contrast: 10, warmth: 0, sharpen: 30 };
+  return { wb, bp, wp, exposure: Math.round(-100 * Math.log2(gamma)), shadows: p10 < 0.12 ? 50 : 35, highlights: clip > 0.03 ? -35 : -20, contrast: -15, warmth: 0, sharpen: 20, fade: 6 }; // コントラスト低め・やわらかめ
 };
 /* 明るさのトーンカーブ（0〜255の明るさ → 倍率） */
 L.ratioLUT = p => {
   const lut = new Float32Array(256), g = Math.pow(2, -(p.exposure || 0) / 100), c = (p.contrast || 0) / 100 * 0.6;
-  const bp = p.bp || 0, wp = p.wp || 1, sh = (p.shadows || 0) / 100, hl = -(p.highlights || 0) / 100;
+  const bp = p.bp || 0, wp = p.wp || 1, sh = (p.shadows || 0) / 100, hl = -(p.highlights || 0) / 100, fd = (p.fade || 0) / 100 * 0.5;
   for (let i = 0; i < 256; i++) {
     let x = L.clamp((i / 255 - bp) / Math.max(wp - bp, 0.01), 0, 1);
     x = Math.pow(x, g);
@@ -273,6 +273,7 @@ L.ratioLUT = p => {
     x -= hl * 0.5 * x * x * (1 - x);
     x += c * (x - 0.5) * 4 * x * (1 - x);
     x = L.clamp(x, 0, 1);
+    x = fd + (1 - fd) * x; // 黒を少し持ち上げてやわらかく
     lut[i] = i === 0 ? x * 255 : x * 255 / i;
   }
   return lut;
@@ -325,6 +326,57 @@ L.tilt = (px, w, h) => {
   let s = 0, ws = 0; for (let i = Math.max(best - 2, 0); i <= Math.min(best + 2, 80); i++) { s += bins[i] * (i / 5 - 8); ws += bins[i]; }
   const deg = s / ws;
   return (bins[best] / tot > 0.04 && Math.abs(deg) >= 0.3 && Math.abs(deg) <= 6) ? Math.round(deg * 10) / 10 : 0;
+};
+/* 縦線の傾きから、傾き（度）と縦のゆがみ（上すぼまり）を推定する。a>0 は上がすぼまっている */
+L.persp = (px, w, h) => {
+  const Y = new Float32Array(w * h);
+  for (let i = 0, j = 0; j < Y.length; i += 4, j++) Y[j] = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+  const pts = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const o = y * w + x;
+    const gx = Y[o - w + 1] + 2 * Y[o + 1] + Y[o + w + 1] - Y[o - w - 1] - 2 * Y[o - 1] - Y[o + w - 1];
+    const gy = Y[o + w - 1] + 2 * Y[o + w] + Y[o + w + 1] - Y[o - w - 1] - 2 * Y[o - w] - Y[o - w + 1];
+    const m = Math.abs(gx) + Math.abs(gy);
+    if (m < 120 || Math.abs(gx) < 2.5 * Math.abs(gy)) continue;
+    const t = Math.atan(gy / gx); if (Math.abs(t) > 0.3) continue;
+    pts.push([x / w - 0.5, t, m]);
+  }
+  if (pts.length < 200) return null;
+  let k = 0, c = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    let Sw = 0, Sx = 0, Sxx = 0, Sy = 0, Sxy = 0;
+    for (const [dx, t, m] of pts) { if (pass && Math.abs(t - c - k * dx) > 0.05) continue; Sw += m; Sx += m * dx; Sxx += m * dx * dx; Sy += m * t; Sxy += m * dx * t; }
+    const den = Sw * Sxx - Sx * Sx; if (Sw <= 0 || den <= 0) return null;
+    k = (Sw * Sxy - Sx * Sy) / den; c = (Sy - k * Sx) / Sw;
+  }
+  const a = -k * h / (2 * w);
+  return { tilt: c * 180 / Math.PI, a: Math.abs(a) < 0.006 ? 0 : L.clamp(a, -0.15, 0.15) };
+};
+/* 4点の対応から射影変換（出力の画素 → 元画像の位置）を求める */
+L.homography = (from, to) => {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) { const [x, y] = from[i], [u, v] = to[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u); A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v); }
+  for (let c = 0; c < 8; c++) { let r = c; for (let i = c + 1; i < 8; i++) if (Math.abs(A[i][c]) > Math.abs(A[r][c])) r = i; [A[c], A[r]] = [A[r], A[c]]; [b[c], b[r]] = [b[r], b[c]];
+    for (let i = 0; i < 8; i++) if (i !== c) { const f = A[i][c] / A[c][c]; for (let j = c; j < 8; j++) A[i][j] -= f * A[c][j]; b[i] -= f * b[c]; } }
+  const h = b.map((v, i) => v / A[i][i]); return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+};
+/* 縦の角度 vk（上すぼまりを広げる）・横の角度 hk（左が小さいのを広げる）で真正面から撮ったように直す */
+L.quad = (vk, hk) => { const ap = Math.max(vk, 0), an = Math.max(-vk, 0), bp = Math.max(hk, 0), bn = Math.max(-hk, 0); return [[ap, bp], [1 - ap, bn], [1 - an, 1 - bn], [an, 1 - bp]]; };
+L.warp = (src, sw, sh, vk, hk) => {
+  const q = L.quad(vk, hk).map(([x, y]) => [x * (sw - 1), y * (sh - 1)]);
+  const H = L.homography([[0, 0], [sw - 1, 0], [sw - 1, sh - 1], [0, sh - 1]], q);
+  const out = new Uint8ClampedArray(sw * sh * 4), s32 = new Uint32Array(src.buffer, src.byteOffset, sw * sh), o32 = new Uint32Array(out.buffer);
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const d = H[6] * x + H[7] * y + 1, fx = (H[0] * x + H[1] * y + H[2]) / d, fy = (H[3] * x + H[4] * y + H[5]) / d;
+      let x0 = fx | 0, y0 = fy | 0; if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x0 > sw - 2) x0 = sw - 2; if (y0 > sh - 2) y0 = sh - 2;
+      const tx = fx - x0, ty = fy - y0, i = y0 * sw + x0, oi = (y * sw + x) * 4;
+      const p00 = i * 4, p10 = p00 + 4, p01 = p00 + sw * 4, p11 = p01 + 4;
+      for (let c = 0; c < 3; c++) out[oi + c] = (src[p00 + c] * (1 - tx) + src[p10 + c] * tx) * (1 - ty) + (src[p01 + c] * (1 - tx) + src[p11 + c] * tx) * ty;
+      out[oi + 3] = 255;
+    }
+  }
+  return out;
 };
 /* 出力サイズと切り抜き位置。iPhoneのブラウザの上限（約1,670万画素）を超えないようにする */
 L.MAXPX = 16000000;
@@ -934,11 +986,23 @@ const canvasBlob = (c, q) => new Promise((res, rej) => c.toBlob(b => b ? res(b) 
 const canvasBlobB64 = async (c, q) => blobToB64(await canvasBlob(c, q));
 function autoOf(img) {
   const c = scaleCanvas(img, 512), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-  const a = L.autoParams(px, c.width, c.height); a.tilt = -L.tilt(px, c.width, c.height); c.width = 0; return a;
+  const a = L.autoParams(px, c.width, c.height), r = L.persp(px, c.width, c.height);
+  if (r) { a.tilt = Math.abs(r.tilt) >= 0.3 && Math.abs(r.tilt) <= 6 ? -Math.round(r.tilt * 10) / 10 : 0; a.vk = r.a; } else { a.tilt = -L.tilt(px, c.width, c.height); a.vk = 0; }
+  a.hk = 0; c.width = 0; return a;
 }
 /* 補正・切り抜き・ぼかしをかけたキャンバスを作る（max を指定するとプレビュー用に縮小） */
+/* 縦・横の角度（あおり）を直した元画像を作る */
+function warped(img, p, max) {
+  const sw0 = img.naturalWidth || img.width, sh0 = img.naturalHeight || img.height;
+  let k = Math.min(1, Math.sqrt(L.MAXPX / (sw0 * sh0))); if (max) k = Math.min(k, max * 1.5 / Math.max(sw0, sh0));
+  const W = Math.round(sw0 * k), H = Math.round(sh0 * k), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, W, H);
+  const id = x.getImageData(0, 0, W, H); id.data.set(L.warp(id.data, W, H, p.vk || 0, p.hk || 0)); x.putImageData(id, 0, 0);
+  return c;
+}
 function render(img, p, max) {
-  const sw = img.naturalWidth, sh = img.naturalHeight, g = L.geom(sw, sh, p);
+  if ((p.vk || p.hk) && !img._warped) { const w = warped(img, p, max); w._warped = true; const c = render(w, p, max); w.width = 0; return c; }
+  const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height, g = L.geom(sw, sh, p);
   const k = max ? Math.min(1, max / Math.max(g.W, g.H)) : 1, W = Math.round(g.W * k), H = Math.round(g.H * k);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
@@ -1143,8 +1207,10 @@ async function saveToDevice(btn) {
 }
 
 /* --- 1枚ずつの編集 --- */
-const SL = [['exposure', '明るさ', -100, 100, 1], ['shadows', 'シャドウ', 0, 100, 1], ['highlights', 'ハイライト', -100, 0, 1], ['contrast', 'コントラスト', -50, 50, 1], ['warmth', '色温度', -50, 50, 1], ['sharpen', 'シャープ', 0, 100, 1], ['tilt', '傾き', -10, 10, 0.1], ['zoom', '拡大', 1, 1.6, 0.01], ['posX', '左右の位置', -1, 1, 0.01], ['posY', '上下の位置', -1, 1, 0.01]];
+const SL = [['exposure', '明るさ', -100, 100, 1], ['shadows', 'シャドウ', 0, 100, 1], ['highlights', 'ハイライト', -100, 0, 1], ['contrast', 'コントラスト', -50, 50, 1], ['fade', 'やわらかさ', 0, 20, 1], ['warmth', '色温度', -50, 50, 1], ['sharpen', 'シャープ', 0, 100, 1], ['tilt', '傾き', -10, 10, 0.1], ['vk', '縦の角度', -15, 15, 0.1], ['hk', '横の角度', -15, 15, 0.1], ['zoom', '拡大', 1, 1.6, 0.01], ['posX', '左右の位置', -1, 1, 0.01], ['posY', '上下の位置', -1, 1, 0.01]];
+const PCT = { vk: 1, hk: 1 }; // 縦・横の角度はスライダーの値÷100で保存
 async function editor(idx) {
+  const sv = k => PCT[k] ? Math.round((p[k] || 0) * 1000) / 10 : (p[k] == null ? (k === 'zoom' ? 1 : 0) : p[k]);
   const ph = S.cur.prop.data.photos, x = ph[idx];
   modal(`<div class="center" style="min-height:40vh"><span><span class="spin"></span> 元の写真を読み込み中…</span></div>`);
   let img; try { img = await loadOriginal(x); } catch (err) { closeModal(); return fail(err); }
@@ -1168,10 +1234,14 @@ async function editor(idx) {
     $('#eHint').textContent = mode === 'blur' ? '写真の上を指でなぞって、ぼかす範囲を囲んでください。' : '';
     $('#ePanel').innerHTML = mode === 'adj'
       ? `<label class="f"><span>縦横比</span><select id="eR">${['3:4', '4:5', '1:1', '9:16', 'orig'].map(r => `<option value="${r}" ${p.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>` +
-        SL.map(([k, l, a, b, s]) => `<div class="sl"><span>${l}</span><input type="range" min="${a}" max="${b}" step="${s}" value="${p[k] == null ? (k === 'zoom' ? 1 : 0) : p[k]}" data-p="${k}"><span data-v="${k}">${p[k] == null ? '' : Math.round(p[k] * 100) / 100}</span></div>`).join('') +
-        '<p class="muted">色相・彩度は変えません。比率や位置を変えたときは、ぼかしの位置も確認してください。</p>'
+        SL.map(([k, l, a, b, s]) => { const v = sv(k); return `<div class="sl"><span>${l}</span><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-p="${k}"><span data-v="${k}">${Math.round(v * 100) / 100}</span></div>`; }).join('') +
+        '<p class="muted">色相・彩度は変えません。「縦の角度」は見上げて撮ったときの上すぼまり、「横の角度」は斜めから撮ったときのゆがみを直します。左右・上下の位置は、写真を少し拡大したときに動かせます。比率や位置を変えたときは、ぼかしの位置も確認してください。</p>'
       : `<p class="muted">ぼかし ${p.blurs.length}か所</p>${p.blurs.map((b, i) => `<div class="row" style="margin:4px 0"><span class="grow">${i + 1}. ${esc(b.what || '手動')}</span><button class="btn small ghost" data-rm="${i}">削除</button></div>`).join('')}`;
-    document.querySelectorAll('[data-p]').forEach(r => r.oninput = () => { p[r.dataset.p] = Number(r.value); document.querySelector(`[data-v="${r.dataset.p}"]`).textContent = r.value; redraw(); });
+    document.querySelectorAll('[data-p]').forEach(r => r.oninput = () => {
+      const k = r.dataset.p; p[k] = PCT[k] ? Number(r.value) / 100 : Number(r.value); document.querySelector(`[data-v="${k}"]`).textContent = r.value;
+      if ((k === 'posX' || k === 'posY') && (p.zoom || 1) < 1.08) { p.zoom = 1.12; const z = document.querySelector('[data-p="zoom"]'); if (z) { z.value = 1.12; document.querySelector('[data-v="zoom"]').textContent = '1.12'; } toast('位置を動かせるように、少し拡大しました'); }
+      redraw();
+    });
     if ($('#eR')) $('#eR').onchange = e => { p.ratio = e.target.value; draw(); };
     document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { p.blurs.splice(Number(b.dataset.rm), 1); panel(); paint(); });
   };
