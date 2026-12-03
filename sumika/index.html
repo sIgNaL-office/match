@@ -112,7 +112,7 @@ table.cost tr.t td{font-weight:700;font-size:16px;border-bottom:0}
 <body>
 <header class="top" id="hdr" hidden><div class="in">
   <div class="brand" onclick="go('list')"><svg viewBox="0 0 60 48"><path d="M3 22 30 4l27 18" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 20a5 5 0 0 1 10 0v4H25z" fill="currentColor"/><rect x="25" y="26" width="4.5" height="5" fill="currentColor"/><rect x="30.5" y="26" width="4.5" height="5" fill="currentColor"/></svg>Sumika<small>棲み家</small></div>
-  <nav><button id="nList" onclick="go('list')">一覧</button><button id="nUp" onclick="go('upload')">写真</button><button id="nNew" onclick="go('new')">＋登録</button><button id="nMenu" onclick="menu()">…</button></nav>
+  <nav><button id="nList" onclick="go('list')">一覧</button><button id="nUp" onclick="go('upload')">写真</button><button id="nNew" onclick="go('new')">＋登録</button><button id="upBadge" hidden onclick="upBadgeClick()" style="background:var(--accent-soft);color:var(--accent);font-weight:600"></button><button id="nMenu" onclick="menu()">…</button></nav>
 </div></header>
 <main class="wrap" id="app"><div class="center"><span><span class="spin"></span> 読み込み中…</span></div></main>
 <div id="modal"></div>
@@ -428,6 +428,7 @@ function boot() {
     const h = location.hash.match(/^#(\d{4})(?:\/(\w+))?/);
     if (shown && !h) { if (S.view === 'list' && !(document.activeElement && document.activeElement.id === 'q')) renderList(); }
     else if (h) openProp(h[1], h[2]); else go('list');
+    resumeUploads();
     const a = alerts();
     if ((a.stale.length || a.end.length) && !sessionStorage.getItem('sm_alert')) { sessionStorage.setItem('sm_alert', '1'); alertModal(a); }
   }).catch(e => { if (shown && !/ログイン|登録されていません/.test(e.message)) { toast('最新の内容を読み込めませんでした：' + e.message, 5000); return; } if (!/ログイン|登録されていません/.test(e.message)) $('#app').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn" onclick="boot()">もう一度読み込む</button>`; });
@@ -836,7 +837,8 @@ function tabPhoto() {
         <span class="n">${i + 1}</span>${x.l ? `<span class="lb">${esc(x.l)}</span>` : ''}${x.s && x.s.blurs && x.s.blurs.length ? '<span class="lb" style="bottom:22px">ぼかし</span>' : ''}
         <input type="checkbox" data-sel="${x.e}" ${S.sel.ids.has(x.e) ? 'checked' : ''}>
         <div class="ops">${i ? `<button data-mv="${i}:-1">◀</button>` : ''}${i < ph.length - 1 ? `<button data-mv="${i}:1">▶</button>` : ''}${i ? `<button data-cv="${i}" title="表紙にする">★</button>` : ''}<button data-ed="${i}">編集</button></div></div>`).join('')}</div></div>` : ''}`;
-  $('#pAdd').onchange = e => addPhotos([...e.target.files]);
+  $('#pAdd').onchange = e => { addPhotos([...e.target.files]); e.target.value = ''; };
+  photoProg();
   if (!ph.length) return;
   const need = ph.map(x => x.t).filter(t => !(t in S.thumbs));
   for (let i = 0; i < need.length; i += 10) { const part = need.slice(i, i + 10); part.forEach(t => S.thumbs[t] = ''); api('thumbs', { no: p.no, ids: part }).then(r => { Object.assign(S.thumbs, r.thumbs); part.forEach(t => { const el = document.querySelector(`.pt[data-t="${t}"]`); if (el && S.thumbs[t]) el.style.backgroundImage = `url(data:image/jpeg;base64,${S.thumbs[t]})`; }); }).catch(() => {}); }
@@ -851,41 +853,91 @@ function tabPhoto() {
   $('#pSave').onclick = e => saveToDevice(e.currentTarget);
 }
 async function savePhotos(a, quiet) {
-  await api('savePhotos', { no: S.cur.prop.no, photos: a });
-  S.cur.prop.data.photos = a; if (!quiet && (S.tab === 'photo' || S.view === 'upload') && $('#tab')) tabPhoto();
+  const r = await api('savePhotos', { no: S.cur.prop.no, photos: a });
+  S.cur.prop.data.photos = r.photos || a; a = S.cur.prop.data.photos; if (!quiet && (S.tab === 'photo' || S.view === 'upload') && $('#tab')) tabPhoto();
 }
-async function addPhotos(files) {
-  if (!files.length) return;
-  const p = S.cur.prop, no = p.no, list = (p.data.photos || []).slice(), box = $('#pProg');
-  const base = list.length, slots = new Array(files.length).fill(null); let done = 0, errs = 0, saving = Promise.resolve();
-  box.innerHTML = `<div class="prog"><i id="pBar"></i></div><p class="muted" id="pMsg">準備中…（この画面を開いたままにしてください）</p>`;
-  $('#pAdd').disabled = true; await wakeLock.on();
-  const prog = () => { $('#pBar').style.width = ((done + errs) / files.length * 100) + '%'; $('#pMsg').textContent = `${done + errs} / ${files.length} 枚完了…（この画面を開いたままにしてください）`; };
-  const current = () => list.concat(slots.filter(Boolean));
+/* ===== 写真のアップロード待ち行列（画面を移っても続く・アプリを閉じても次に開いたとき再開） ===== */
+const UQ = { items: [], failed: [], running: false, done: 0, total: 0, resumed: false };
+const idb = {
+  p: null,
+  db() { return this.p || (this.p = new Promise((res, rej) => { const r = indexedDB.open('sumika', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  tx(mode, fn) { return this.db().then(d => new Promise((res, rej) => { const t = d.transaction('q', mode), q = fn(t.objectStore('q')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); })); },
+  put(it) { return this.tx('readwrite', st => st.put(it)).catch(() => {}); },
+  del(id) { return this.tx('readwrite', st => st.delete(id)).catch(() => {}); },
+  all() { return this.tx('readonly', st => st.getAll()).catch(() => []); }
+};
+function addPhotos(files) { if (files.length) enqueue(S.cur.prop.no, files); }
+async function enqueue(no, files) {
+  const have = (S.cur && S.cur.prop.no === no ? (S.cur.prop.data.photos || []).length : 0) + UQ.items.filter(x => x.no === no).length;
+  const t = Date.now(), items = files.map((f, i) => ({ id: t + '_' + i, no, blob: f, name: f.name, type: f.type || 'image/jpeg', seq: String(have + i + 1).padStart(3, '0'), ratio: S.ratio }));
+  for (const it of items) await idb.put(it);
+  UQ.items.push(...items); UQ.total += items.length;
+  toast(items.length + '枚をアップロードします。ほかの画面に移っても続きます', 3500);
+  upBadge(); if (S.tab === 'photo' || S.view === 'upload') photoProg(); runQueue();
+}
+function upBadge() {
+  const b = $('#upBadge'); if (!b) return;
+  const left = UQ.items.length + (UQ.running ? 0 : 0), busyN = UQ.total - UQ.done - UQ.failed.length;
+  if (UQ.running || UQ.items.length) { b.hidden = false; b.innerHTML = `<span class="spin"></span> ${UQ.done}/${UQ.total}`; }
+  else if (UQ.failed.length) { b.hidden = false; b.textContent = `⚠ 失敗${UQ.failed.length}枚`; }
+  else b.hidden = true;
+  photoProg();
+}
+function photoProg() {
+  const box = $('#pProg'); if (!box || !S.cur) return;
+  const no = S.cur.prop.no, mine = UQ.items.filter(x => x.no === no).length, fail = UQ.failed.filter(x => x.no === no).length;
+  box.innerHTML = (UQ.running || mine ? `<div class="prog"><i style="width:${UQ.total ? UQ.done / UQ.total * 100 : 0}%"></i></div><p class="muted">アップロード中 ${UQ.done}/${UQ.total}枚。ほかの画面に移っても続きます（ほかのアプリに切り替えたり画面を消したりすると一時停止し、戻ると再開します）。</p>` : '')
+    + (fail ? `<p class="alert ng">${fail}枚のアップロードに失敗しました。<button class="btn small" onclick="retryUploads()">もう一度送る</button></p>` : '');
+}
+function upBadgeClick() {
+  if (!UQ.running && !UQ.items.length && UQ.failed.length) return retryUploads();
+  const it = UQ.items[0] || UQ.failed[0]; if (it) openProp(it.no, 'photo');
+}
+function retryUploads() { UQ.items.push(...UQ.failed); UQ.failed = []; upBadge(); runQueue(); }
+function photosArrived(no, photos) {
+  if (!S.cur || S.cur.prop.no !== no) return;
+  S.cur.prop.data.photos = photos;
+  if (((S.view === 'detail' && S.tab === 'photo') || S.view === 'upload') && $('#tab') && !$('#modal').innerHTML) tabPhoto();
+}
+async function runQueue() {
+  if (UQ.running) return; UQ.running = true; upBadge(); await wakeLock.on();
   const inflight = new Set();
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i], seq = String(base + i + 1).padStart(3, '0');
+  while (UQ.items.length) {
+    const it = UQ.items.shift(), no = it.no;
     try {
       // 補正はスマホの中で1枚ずつ。アップロードは裏で同時に進めて、次の写真の補正に移る
-      const ext = (f.name.match(/\.\w+$/) || ['.jpg'])[0];
-      const oP = blobToB64(f).then(b64 => api('upload', { no, kind: 'orig', name: `${no}_${seq}_元${ext}`, mime: f.type || 'image/jpeg', b64 }));
-      const img = await loadImage(f);
-      const prm = Object.assign(autoOf(img), { ratio: S.ratio, zoom: 1, posX: 0, posY: 0, blurs: [] });
+      const ext = (it.name.match(/\.\w+$/) || ['.jpg'])[0];
+      const oP = blobToB64(it.blob).then(b64 => api('upload', { no, kind: 'orig', name: `${no}_${it.seq}_元${ext}`, mime: it.type, b64 }));
+      const img = await loadImage(it.blob);
+      const prm = Object.assign(autoOf(img), { ratio: it.ratio || S.ratio, zoom: 1, posX: 0, posY: 0, blurs: [] });
       let c = render(img, prm);
       const eb = await canvasBlobB64(c, JPGQ), tb = await thumbOf(c); c.width = 0; c = null; URL.revokeObjectURL(img.src);
-      const task = Promise.all([oP, api('upload', { no, kind: 'edit', name: `${no}_${seq}.jpg`, mime: 'image/jpeg', b64: eb }), api('upload', { no, kind: 'thumb', name: `${no}_${seq}_s.jpg`, mime: 'image/jpeg', b64: tb })])
-        .then(([o, e, t]) => { S.thumbs[t.id] = tb; slots[i] = { o: o.id, e: e.id, t: t.id, n: f.name, l: '', s: prm }; done++; if (done % 5 === 0) saving = saving.then(() => savePhotos(current(), true)).catch(() => {}); })
-        .catch(err => { errs++; console.error(err); toast(f.name + '：' + err.message, 5000); })
-        .finally(() => { inflight.delete(task); prog(); });
+      const task = Promise.all([oP, api('upload', { no, kind: 'edit', name: `${no}_${it.seq}.jpg`, mime: 'image/jpeg', b64: eb }), api('upload', { no, kind: 'thumb', name: `${no}_${it.seq}_s.jpg`, mime: 'image/jpeg', b64: tb })])
+        .then(([o, e, t]) => { S.thumbs[t.id] = tb; return api('addPhoto', { no, photo: { o: o.id, e: e.id, t: t.id, n: it.name, l: '', s: prm } }); })
+        .then(r => { UQ.done++; idb.del(it.id); delete S.covers[no]; photosArrived(no, r.photos); })
+        .catch(err => { UQ.failed.push(it); console.error(err); toast(it.name + '：' + err.message, 5000); })
+        .finally(() => { inflight.delete(task); upBadge(); });
       inflight.add(task);
       if (inflight.size >= 3) await Promise.race(inflight);
-    } catch (err) { errs++; console.error(err); toast(f.name + '：' + err.message, 5000); prog(); }
+    } catch (err) { UQ.failed.push(it); console.error(err); toast(it.name + '：' + err.message, 5000); upBadge(); }
   }
-  await Promise.all(inflight); await saving;
-  wakeLock.off();
-  await savePhotos(current());
-  toast(`${done}枚を追加しました${errs ? `（${errs}枚は失敗）` : ''}`, 4000);
+  await Promise.all(inflight);
+  UQ.running = false; wakeLock.off();
+  if (UQ.items.length) return runQueue();
+  const d = UQ.done, f = UQ.failed.length;
+  if (!f) { UQ.done = 0; UQ.total = 0; }
+  upBadge();
+  toast(`写真のアップロードが終わりました（${d}枚${f ? `、失敗${f}枚` : ''}）`, 4000);
 }
+async function resumeUploads() {
+  if (UQ.resumed) return; UQ.resumed = true;
+  const list = (await idb.all()).filter(x => x && x.blob && !UQ.items.some(y => y.id === x.id)).sort((a, b) => a.id < b.id ? -1 : 1);
+  if (!list.length) return;
+  UQ.items.push(...list); UQ.total += list.length;
+  toast(`前回のアップロードの続き（${list.length}枚）を再開します`, 4000);
+  runQueue();
+}
+window.addEventListener('beforeunload', e => { if (UQ.running || UQ.items.length) { e.preventDefault(); e.returnValue = ''; } });
 /* 映り込みチェック → 見つかった写真だけぼかしを入れて保存し直す */
 async function detectAll(btn) {
   const p = S.cur.prop, ph = (p.data.photos || []).slice(), found = [];
