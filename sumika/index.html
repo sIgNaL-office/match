@@ -112,7 +112,7 @@ table.cost tr.t td{font-weight:700;font-size:16px;border-bottom:0}
 <body>
 <header class="top" id="hdr" hidden><div class="in">
   <div class="brand" onclick="go('list')"><svg viewBox="0 0 60 48"><path d="M3 22 30 4l27 18" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 20a5 5 0 0 1 10 0v4H25z" fill="currentColor"/><rect x="25" y="26" width="4.5" height="5" fill="currentColor"/><rect x="30.5" y="26" width="4.5" height="5" fill="currentColor"/></svg>Sumika<small>棲み家</small></div>
-  <nav><button id="nList" onclick="go('list')">一覧</button><button id="nNew" onclick="go('new')">＋登録</button><button id="nMenu" onclick="menu()">…</button></nav>
+  <nav><button id="nList" onclick="go('list')">一覧</button><button id="nUp" onclick="go('upload')">写真</button><button id="nNew" onclick="go('new')">＋登録</button><button id="nMenu" onclick="menu()">…</button></nav>
 </div></header>
 <main class="wrap" id="app"><div class="center"><span><span class="spin"></span> 読み込み中…</span></div></main>
 <div id="modal"></div>
@@ -372,6 +372,10 @@ const copy = (t, what) => { (navigator.clipboard ? navigator.clipboard.writeText
 const b64ToBlob = (b64, mime) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime || 'image/jpeg' }); };
 const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('ファイルを読み込めませんでした')); r.readAsDataURL(b); });
 const pad4 = n => ('0000' + Number(n)).slice(-4);
+/* 物件の表示名：【0089】物件名302号室 */
+const plabel = p => '【' + p.no + '】' + (p.name || '（物件名未入力）') + (p.room ? String(p.room).replace(/号室$/, '') + '号室' : '');
+const pmatch = (p, q) => { q = String(q || '').trim(); if (!q) return false; const n = q.replace(/[【】]/g, ''); return (/^\d{1,4}$/.test(n) && p.no.endsWith(n.padStart(Math.min(4, n.length), '0'))) || plabel(p).includes(n) || String(p.station || '').includes(n) || String(p.ward || '').includes(n); };
+const JPGQ = 0.96;
 const wakeLock = { l: null, async on() { try { this.l = await navigator.wakeLock.request('screen'); } catch (e) {} }, off() { try { this.l && this.l.release(); } catch (e) {} this.l = null; } };
 
 /* ===== ログイン ===== */
@@ -410,9 +414,10 @@ function boot() {
 }
 function refreshList() { return api('init').then(d => Object.assign(S, d)); }
 function go(v) {
-  S.view = v; $('#nList').classList.toggle('on', v === 'list'); $('#nNew').classList.toggle('on', v === 'new');
+  S.view = v; $('#nList').classList.toggle('on', v === 'list'); $('#nNew').classList.toggle('on', v === 'new'); $('#nUp').classList.toggle('on', v === 'upload');
   if (v === 'list') { history.replaceState(null, '', location.pathname); renderList(); }
   if (v === 'new') renderNew();
+  if (v === 'upload') { history.replaceState(null, '', location.pathname); renderUpload(); }
   window.scrollTo(0, 0);
 }
 
@@ -439,10 +444,10 @@ function renderList() {
   const F = { active: ['募集中', '申込あり', '準備中'], '募集中': ['募集中'], '申込あり': ['申込あり'], '準備中': ['準備中'], '終了': ['終了'], all: null };
   const q = (S.q || '').trim();
   let list = S.list.filter(p => !F[S.filter] || F[S.filter].includes(p.status));
-  if (q) list = S.list.filter(p => (p.no + ' ' + p.name + ' ' + p.ward + ' ' + p.station).includes(q.replace(/^0+(?=\d)/, '')) || p.no === pad4(q));
+  if (q) list = S.list.filter(p => pmatch(p, q));
   $('#app').innerHTML = `
     <div class="row" style="margin-top:4px"><input id="q" class="grow" inputmode="search" placeholder="物件番号（例：0089）・物件名・駅で探す" value="${esc(q)}"><button class="btn" id="qGo">開く</button></div>
-    ${alertHtml(a)}
+    ${q ? `<div class="card" style="padding:6px 10px">${list.slice(0, 10).map(p => `<a href="#${p.no}" onclick="openProp('${p.no}');return false" style="display:block;padding:8px 2px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;font-weight:600">${esc(plabel(p))}</a>`).join('') || '<p class="muted">該当する物件はありません</p>'}</div>` : alertHtml(a)}
     <div class="filters">${[['active', '掲載中'], ['募集中', '募集中'], ['申込あり', '申込あり'], ['準備中', '準備中'], ['終了', '終了'], ['all', 'すべて']].map(([k, l]) => `<button class="${S.filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
     <div class="list">${list.map(card).join('') || '<p class="muted">該当する物件はありません。</p>'}</div>`;
   $('#q').oninput = e => { S.q = e.target.value; clearTimeout(renderList.t); renderList.t = setTimeout(() => { const pos = e.target.selectionStart; renderList(); const qq = $('#q'); qq.focus(); qq.setSelectionRange(pos, pos); }, 350); };
@@ -557,10 +562,33 @@ function showNewForm(d) {
   $('#newForm').scrollIntoView({ behavior: 'smooth' });
 }
 
+/* ===== 写真アップロード（保存先の物件を選んでアップ） ===== */
+function renderUpload() {
+  const opts = S.list.slice().sort((a, b) => b.no.localeCompare(a.no));
+  $('#app').innerHTML = `<h1>写真をアップロード</h1>
+    <div class="card"><b>保存先の物件</b><p class="muted">選んだ物件のフォルダ（物件番号ごと）に保存されます。</p>
+      <label class="f"><span>物件番号・物件名で探す</span><input id="uq" inputmode="search" placeholder="例：0089 ／ ワコーレ"></label><div id="uqs"></div>
+      <label class="f"><span>一覧から選ぶ</span><select id="usel"><option value="">選んでください</option>${opts.map(p => `<option value="${p.no}" ${S.upNo === p.no ? 'selected' : ''}>${esc(plabel(p))}</option>`).join('')}</select></label>
+      ${opts.length ? '' : '<p class="muted">まだ物件がありません。先に「＋登録」から物件を登録してください。</p>'}</div>
+    <div id="upTarget"></div>`;
+  $('#uq').oninput = e => { const q = e.target.value, m = S.list.filter(p => pmatch(p, q)).slice(0, 8); $('#uqs').innerHTML = q.trim() ? (m.map(p => `<button class="btn ghost full" style="justify-content:flex-start;margin:3px 0" data-up="${p.no}">${esc(plabel(p))}</button>`).join('') || '<p class="muted">該当する物件はありません</p>') : ''; document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => pickUpload(b.dataset.up)); };
+  $('#usel').onchange = e => { if (e.target.value) pickUpload(e.target.value); };
+  if (S.upNo && S.list.some(p => p.no === S.upNo)) pickUpload(S.upNo);
+}
+async function pickUpload(no) {
+  S.upNo = no; $('#usel').value = no; $('#uq').value = ''; $('#uqs').innerHTML = '';
+  $('#upTarget').innerHTML = '<div class="center" style="min-height:20vh"><span><span class="spin"></span> 読み込み中…</span></div>';
+  try {
+    const r = await api('get', { no }); S.cur = r;
+    $('#upTarget').innerHTML = `<div class="alert info">保存先：<b>${esc(plabel(r.prop))}</b><br><a href="#${no}/photo" onclick="openProp('${no}','photo');return false">物件ページを開く</a></div><div id="tab"></div>`;
+    tabPhoto();
+  } catch (err) { $('#upTarget').innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+}
+
 /* ===== 物件の詳細 ===== */
 function openProp(no, tab) {
   $('#app').innerHTML = '<div class="center"><span><span class="spin"></span> 読み込み中…</span></div>';
-  S.tab = tab || 'gaiyo'; S.view = 'detail'; $('#nList').classList.remove('on'); $('#nNew').classList.remove('on');
+  S.tab = tab || 'gaiyo'; S.view = 'detail'; ['#nList', '#nNew', '#nUp'].forEach(x => $(x).classList.remove('on'));
   api('get', { no }).then(r => { S.cur = r; location.hash = r.prop.no + (S.tab !== 'gaiyo' ? '/' + S.tab : ''); renderDetail(); window.scrollTo(0, 0); })
     .catch(e => { $('#app').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost" onclick="go('list')">一覧に戻る</button>`; });
 }
@@ -569,7 +597,7 @@ function renderDetail() {
   const p = S.cur.prop, d = p.data;
   $('#app').innerHTML = `
     <div class="row" style="margin-top:4px"><span class="no" style="font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:18px">${p.no}</span><span class="chip ${esc(p.status)}">${esc(p.status)}</span><span class="chip ${p.adOK === '可' ? 'ok' : p.adOK === '不可' ? 'ng' : 'warn'}">広告${esc(p.adOK)}</span></div>
-    <h1 style="margin-top:2px">${esc(p.name || '（物件名未入力）')}${p.room ? ' ' + esc(p.room) : ''}</h1>
+    <h1 style="margin-top:2px">${esc(plabel(p))}</h1>
     <div class="muted">${esc(d.address || '')}</div>
     <div class="tabs">${TABS.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
     <div id="tab"></div>`;
@@ -783,7 +811,7 @@ function tabPhoto() {
 }
 async function savePhotos(a, quiet) {
   await api('savePhotos', { no: S.cur.prop.no, photos: a });
-  S.cur.prop.data.photos = a; if (!quiet && S.tab === 'photo') tabPhoto();
+  S.cur.prop.data.photos = a; if (!quiet && (S.tab === 'photo' || S.view === 'upload') && $('#tab')) tabPhoto();
 }
 async function addPhotos(files) {
   if (!files.length) return;
@@ -800,7 +828,7 @@ async function addPhotos(files) {
       const img = await loadImage(f);
       const prm = Object.assign(autoOf(img), { ratio: S.ratio, zoom: 1, posX: 0, posY: 0, blurs: [] });
       let c = render(img, prm);
-      const eb = await canvasBlobB64(c, 0.95), tb = await thumbOf(c); c.width = 0; c = null; URL.revokeObjectURL(img.src);
+      const eb = await canvasBlobB64(c, JPGQ), tb = await thumbOf(c); c.width = 0; c = null; URL.revokeObjectURL(img.src);
       const e = await api('upload', { no, kind: 'edit', name: `${no}_${seq}.jpg`, mime: 'image/jpeg', b64: eb });
       const t = await api('upload', { no, kind: 'thumb', name: `${no}_${seq}_s.jpg`, mime: 'image/jpeg', b64: tb });
       S.thumbs[t.id] = tb;
@@ -844,7 +872,7 @@ async function loadOriginal(x) { const r = await api('file', { no: S.cur.prop.no
 async function reRender(x, prm, img) {
   img = img || await loadOriginal(x);
   let c = render(img, prm);
-  const eb = await canvasBlobB64(c, 0.95), tb = await thumbOf(c); c.width = 0; c = null;
+  const eb = await canvasBlobB64(c, JPGQ), tb = await thumbOf(c); c.width = 0; c = null;
   await api('upload', { no: S.cur.prop.no, name: `${S.cur.prop.no}_${(x.n || 'photo').replace(/\.\w+$/, '')}.jpg`, mime: 'image/jpeg', b64: eb, replaceId: x.e });
   await api('upload', { no: S.cur.prop.no, name: `${S.cur.prop.no}_s.jpg`, mime: 'image/jpeg', b64: tb, replaceId: x.t });
   S.thumbs[x.t] = tb;
@@ -876,7 +904,7 @@ async function editor(idx) {
   modal(`<div class="row"><b class="grow">${idx + 1}枚目を編集</b><button class="btn small ghost" onclick="closeModal()">閉じる</button></div>
     <div class="row" style="margin:8px 0"><button class="btn small" id="mAdj">調整</button><button class="btn small ghost" id="mBlur">ぼかし</button></div>
     <div class="ed"><div><canvas id="eC"></canvas><p class="muted" id="eHint"></p></div><div id="ePanel"></div></div>
-    <div class="row" style="margin-top:10px"><button class="btn ghost" id="eAuto">自動補正に戻す</button><button class="btn grow" id="eSave">保存</button></div>`);
+    <div class="row" style="margin-top:10px"><button class="btn ghost" id="eAuto">自動補正に戻す</button><button class="btn ghost" id="eDl">端末に保存（JPEG）</button><button class="btn grow" id="eSave">ドライブに保存</button></div><div id="eDlBox" class="row" style="margin-top:8px"></div><p class="muted">どちらも元の写真から高画質のJPEGで書き出します（iPhoneのブラウザの上限の約1,600万画素まで）。</p>`);
   const cv = $('#eC'), cx = cv.getContext('2d');
   const draw = () => { preview = render(img, Object.assign({}, p, { blurs: [] }), 1100); cv.width = preview.width; cv.height = preview.height; paint(); };
   const paint = () => {
@@ -904,6 +932,15 @@ async function editor(idx) {
   $('#mAdj').onclick = () => { mode = 'adj'; panel(); paint(); };
   $('#mBlur').onclick = () => { mode = 'blur'; panel(); paint(); };
   $('#eAuto').onclick = () => { Object.assign(p, autoOf(img), { zoom: 1, posX: 0, posY: 0 }); panel(); draw(); };
+  $('#eDl').onclick = async e => {
+    const b = e.currentTarget; busy(b, true, '書き出し中…');
+    try {
+      let c = render(img, p); const W = c.width, H = c.height; const blob = await canvasBlob(c, JPGQ); c.width = 0; c = null;
+      const f = new File([blob], `${S.cur.prop.no}_${String(idx + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }), can = navigator.canShare && navigator.canShare({ files: [f] });
+      $('#eDlBox').innerHTML = (can ? '<button class="btn small" id="eShare">写真アプリに保存</button>' : '') + `<a class="btn small ghost" download="${f.name}" href="${URL.createObjectURL(f)}">ファイルとして保存</a><span class="muted">${W}×${H}px・${(blob.size / 1048576).toFixed(1)}MB</span>`;
+      if (can) $('#eShare').onclick = () => navigator.share({ files: [f] }).catch(er => { if (er.name !== 'AbortError') toast('保存できませんでした：' + er.message); });
+    } catch (err) { fail(err); } finally { busy(b, false); }
+  };
   $('#eSave').onclick = async e => {
     const b = e.currentTarget; busy(b, true, '元の画質で書き出し中…');
     try { await reRender(x, p, img); const a = ph.slice(); a[idx] = Object.assign({}, x, { s: p }); await savePhotos(a, true); closeModal(); tabPhoto(); toast('保存しました（前の版はドライブの版履歴に残っています）'); }
