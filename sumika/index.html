@@ -664,9 +664,9 @@ function drawSumikaBand(g, x0, y0, W, bh, info) {
   mid.forEach((t, i) => g.fillText(t, x, cy + (i - (mid.length - 1) / 2) * mfs * 1.6));
   g.restore();
 }
-async function zumenTool() {
+async function zumenTool(box) {
   const p = S.cur.prop, d = p.data;
-  modal('<div class="center" style="min-height:40vh"><span><span class="spin"></span> 図面を読み込み中…</span></div>');
+  box.innerHTML = '<div class="center" style="min-height:30vh"><span><span class="spin"></span> 図面を読み込み中…</span></div>';
   let blob, mime, name, pages = [], pdfDoc = null;
   try {
     const r = await api('file', { no: p.no, id: d.zumenId }); mime = r.mime || d.zumenMime || ''; name = r.name || (p.no + '_募集図面'); blob = b64ToBlob(r.b64, mime);
@@ -674,7 +674,7 @@ async function zumenTool() {
       await loadScript(LIB.pdf); pdfjsLib.GlobalWorkerOptions.workerSrc = LIB.worker;
       pdfDoc = await pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
     } else { const img = await loadImage(blob); const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); pages = [c]; }
-  } catch (err) { closeModal(); return fail(err); }
+  } catch (err) { box.innerHTML = `<div class="err">${esc(err.message)}</div>`; return; }
   const pageCount = pdfDoc ? pdfDoc.numPages : 1;
   const getPage = async i => { if (pages[i]) return pages[i]; const pg = await pdfDoc.getPage(i + 1), vp0 = pg.getViewport({ scale: 1 }), sc = Math.min(4, 2600 / Math.max(vp0.width, vp0.height)), vp = pg.getViewport({ scale: sc }); const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return pages[i] = c; };
   const tn = d.tanto || p.tanto || '';
@@ -684,11 +684,12 @@ async function zumenTool() {
   const saved = (d.band && d.band[0]) || null;
   const auto = s0 => { const b = detectBand(s0); if (!b) return { top: 0.88, h: 0.12 }; const t = Math.max(0.5, b.top - 0.006); return { top: t, h: Math.min(0.3, Math.max(0.05, 1 - t)) }; };
   let band = saved || auto(src);
-  modal(`<div class="row"><b class="grow">図面（${esc(plabel(p))}）</b><button class="btn small ghost" onclick="closeModal()">閉じる</button></div>
-    <div class="row" style="margin:8px 0"><button class="btn small ghost" id="zOrig">業者帯のまま</button><button class="btn small" id="zCust">お客様用（Sumikaの帯）</button>${pageCount > 1 ? `<select id="zPage" style="width:auto">${Array.from({ length: pageCount }, (_, i) => `<option value="${i}">${i + 1}ページ目</option>`).join('')}</select>` : ''}</div>
+  if (!document.body.contains(box)) return;
+  box.innerHTML = `<div class="card">
+    <div class="row" style="margin:0 0 8px"><button class="btn small ghost" id="zOrig">業者帯のまま</button><button class="btn small" id="zCust">お客様用（Sumikaの帯）</button>${pageCount > 1 ? `<select id="zPage" style="width:auto">${Array.from({ length: pageCount }, (_, i) => `<option value="${i}">${i + 1}ページ目</option>`).join('')}</select>` : ''}</div>
     <div class="ed"><div><canvas id="zC" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line);touch-action:none"></canvas><p class="muted" id="zHint">図面をタップすると、その位置を帯の上端にします。</p></div>
     <div id="zPanel"></div></div>
-    <div id="zOut" class="row" style="margin-top:8px"></div>`);
+    <div id="zOut" class="row" style="margin-top:8px"></div></div>`;
   let mode = 'cust';
   const cv = $('#zC'), cx = cv.getContext('2d');
   const compose = (s0, max) => {
@@ -748,7 +749,7 @@ function openProp(no, tab) {
   api('get', { no }).then(r => { S.cur = r; location.hash = r.prop.no + (S.tab !== 'gaiyo' ? '/' + S.tab : ''); renderDetail(); window.scrollTo(0, 0); })
     .catch(e => { $('#app').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost" onclick="go('list')">一覧に戻る</button>`; });
 }
-const TABS = [['gaiyo', '概要'], ['photo', '写真'], ['text', '投稿文'], ['cost', '初期費用'], ['kakunin', '確認・内見']];
+const TABS = [['gaiyo', '概要'], ['zumen', '募集図面'], ['photo', '写真'], ['text', '投稿文'], ['cost', '初期費用'], ['kakunin', '確認・内見']];
 function renderDetail() {
   const p = S.cur.prop, d = p.data;
   $('#app').innerHTML = `
@@ -758,7 +759,7 @@ function renderDetail() {
     <div class="tabs">${TABS.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
     <div id="tab"></div>`;
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + p.no + (S.tab !== 'gaiyo' ? '/' + S.tab : '')); renderDetail(); });
-  ({ gaiyo: tabGaiyo, photo: tabPhoto, text: tabText, cost: tabCost, kakunin: tabKakunin })[S.tab]();
+  ({ gaiyo: tabGaiyo, zumen: tabZumen, photo: tabPhoto, text: tabText, cost: tabCost, kakunin: tabKakunin })[S.tab]();
 }
 function syncList(prop) { const i = S.list.findIndex(x => x.no === prop.no); if (i >= 0) S.list[i] = Object.assign(S.list[i], prop); }
 function saveData(data, extra) { return api('save', Object.assign({ no: S.cur.prop.no, data }, extra || {})).then(r => { S.cur.prop = r.prop; S.cur.hist = r.hist; const i = S.list.findIndex(x => x.no === r.prop.no); if (i >= 0) S.list[i] = Object.assign(S.list[i], r.prop); return r; }); }
@@ -772,15 +773,20 @@ function tabGaiyo() {
     ${p.adOK !== '可' ? '<p class="alert">広告掲載の可否が「可」になるまで、投稿文は作れません。</p>' : ''}
     <div id="gf">${formHtml(d)}</div>
     <button class="btn full" id="gSave">保存</button></div>
-    <div class="card"><b>募集図面</b><p class="muted">${d.zumenId ? '保存済み' : 'まだありません'}</p><div class="row">
-      ${d.zumenId ? '<button class="btn small" id="gZ">図面を開く（業者帯／お客様用）</button>' : ''}
-      <label class="btn small ghost">${d.zumenId ? '図面を差し替える' : '図面を追加'}<input type="file" id="gZf" accept="application/pdf,image/*" hidden></label>
-      <a class="btn small ghost" href="${esc(p.folderUrl)}" target="_blank">ドライブのフォルダ</a></div></div>`;
+    <div class="card"><div class="row"><span class="grow muted">写真・図面の保存先</span><a class="btn small ghost" href="${esc(p.folderUrl)}" target="_blank">ドライブのフォルダ</a></div></div>`;
   $('#gSave').onclick = async e => {
     const b = e.currentTarget, data = readForm($('#gf')); data.tanto = $('#gTanto').value;
     busy(b, true, '保存中…'); try { await saveData(data, { adOK: $('#gAd').value }); toast('保存しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); }
   };
-  if ($('#gZ')) $('#gZ').onclick = () => zumenTool();
+}
+
+/* --- 募集図面 --- */
+function tabZumen() {
+  const p = S.cur.prop, d = p.data;
+  $('#tab').innerHTML = `<div class="card"><div class="row"><b class="grow">募集図面</b>
+      <label class="btn small ghost">${d.zumenId ? '図面を差し替える' : '図面を追加'}<input type="file" id="gZf" accept="application/pdf,image/*" hidden></label></div>
+      ${d.zumenId ? '' : '<p class="muted">まだ図面がありません。PDFか写真を追加してください。</p>'}</div>
+    <div id="zWrap"></div>`;
   $('#gZf').onchange = async e => {
     const f = e.target.files[0]; if (!f) return; toast('図面を保存しています…', 8000);
     try {
@@ -798,6 +804,7 @@ function tabGaiyo() {
       toast('図面を保存しました'); renderDetail();
     } catch (err) { fail(err); }
   };
+  if (d.zumenId) zumenTool($('#zWrap'));
 }
 
 /* --- 確認・内見 --- */
