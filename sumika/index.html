@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sumika -棲み家-</title>
+<meta name="theme-color" content="#1c1c1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sumika">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f6f4f0; --surface:#fff; --fg:#1c1c1c; --muted:#6b665f; --line:#e3ded6; --accent:#8a6a44; --accent-soft:#f1e9de;
+  --ok:#2f7a55; --ok-soft:#e4f2ea; --warn:#9a5b00; --warn-soft:#fff2d9; --ng:#b3362d; --ng-soft:#fbe8e6; --info:#2f5f8a; --info-soft:#e5eef7;
+  --font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif; color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1e1c19;--fg:#ece8e1;--muted:#a39d93;--line:#34302a;--accent:#c9a57a;--accent-soft:#2e271e;
+  --ok:#6cc093;--ok-soft:#1c3026;--warn:#e9b25a;--warn-soft:#33281a;--ng:#ef8a80;--ng-soft:#3a201d;--info:#8cb8e0;--info-soft:#1c2a38;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.6;-webkit-text-size-adjust:100%}
+.wrap{max-width:960px;margin:0 auto;padding:12px 14px calc(80px + env(safe-area-inset-bottom))}
+header.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.top .in{max-width:960px;margin:0 auto;padding:8px 14px;display:flex;align-items:center;gap:10px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.04em;cursor:pointer}
+.brand svg{width:30px;height:24px}
+.brand small{font-weight:500;color:var(--muted);letter-spacing:0}
+.top nav{margin-left:auto;display:flex;gap:4px;align-items:center}
+.top nav button,.top nav a{font:inherit;font-size:13px;border:0;background:transparent;color:var(--muted);padding:6px 10px;border-radius:999px;cursor:pointer;text-decoration:none}
+.top nav button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+h1{font-size:20px;margin:6px 0 10px} h2{font-size:16px;margin:18px 0 8px} h3{font-size:14px;margin:14px 0 6px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted);font-size:13px}
+.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 16px;background:var(--fg);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;gap:6px;justify-content:center;text-decoration:none;min-height:44px}
+.btn.ghost{background:var(--surface);color:var(--fg);border:1px solid var(--line)}
+.btn.small{padding:6px 10px;min-height:34px;font-size:13px;border-radius:8px}
+.btn.accent{background:var(--accent);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.full{width:100%}
+input,select,textarea{font:inherit;font-size:16px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+textarea{resize:vertical;line-height:1.55}
+label.f{display:block;margin:8px 0}
+label.f span{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+label.f.req span::after{content:" 必須";color:var(--ng)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+@media (min-width:720px){.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 10px}}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.chip.募集中{background:var(--ok-soft);color:var(--ok)} .chip.申込あり{background:var(--warn-soft);color:var(--warn)} .chip.終了{background:var(--line);color:var(--muted)} .chip.準備中{background:var(--info-soft);color:var(--info)}
+.chip.ng{background:var(--ng-soft);color:var(--ng)} .chip.ok{background:var(--ok-soft);color:var(--ok)} .chip.warn{background:var(--warn-soft);color:var(--warn)}
+.alert{border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--warn-soft);color:var(--warn)}
+.alert.ng{background:var(--ng-soft);color:var(--ng)} .alert.info{background:var(--info-soft);color:var(--info)}
+.alert a{color:inherit;font-weight:700}
+.alert ul{margin:6px 0 0;padding-left:18px}
+.list{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:640px){.list{grid-template-columns:1fr 1fr}}
+.pc{display:flex;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;color:inherit;text-decoration:none}
+.pc .ph{width:84px;height:112px;border-radius:8px;background:var(--line) center/cover no-repeat;flex:none}
+.pc .no{font-family:ui-monospace,Menlo,monospace;font-weight:700;letter-spacing:.05em}
+.pc .nm{font-weight:600;line-height:1.35;margin:2px 0}
+.filters{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
+.filters button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:5px 12px;white-space:nowrap;cursor:pointer}
+.filters button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:8px -14px 0;padding:0 14px;position:sticky;top:calc(49px + env(safe-area-inset-top));background:var(--bg);z-index:10}
+.tabs button{font:inherit;font-size:14px;border:0;background:none;color:var(--muted);padding:10px 12px;border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}
+.tabs button.on{color:var(--fg);border-color:var(--fg);font-weight:700}
+.kv{display:grid;grid-template-columns:7em 1fr;gap:4px 10px;font-size:14px}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+@media (min-width:640px){.photos{grid-template-columns:repeat(5,1fr)}}
+.pt{position:relative;aspect-ratio:3/4;border-radius:8px;overflow:hidden;background:var(--line) center/cover no-repeat}
+.pt .n{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;border-radius:6px;padding:0 6px}
+.pt .lb{position:absolute;left:4px;bottom:4px;background:rgba(255,255,255,.85);color:#222;font-size:11px;border-radius:6px;padding:0 6px}
+.pt input[type=checkbox]{position:absolute;right:6px;top:6px;width:22px;height:22px}
+.pt .ops{position:absolute;right:4px;bottom:4px;display:flex;gap:3px}
+.pt .ops button{border:0;background:rgba(0,0,0,.65);color:#fff;border-radius:6px;font-size:11px;padding:4px 6px;cursor:pointer;white-space:nowrap;line-height:1.2}
+.pt.cover{outline:3px solid var(--accent);outline-offset:-3px}
+.copybox{position:relative}
+.copybox textarea{min-height:140px}
+.hist{font-size:13px;margin:0;padding:0;list-style:none}
+.hist li{padding:6px 0;border-bottom:1px solid var(--line)}
+table.cost{width:100%;border-collapse:collapse;font-size:14px}
+table.cost td{padding:7px 4px;border-bottom:1px solid var(--line)} table.cost td.y{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.cost tr.t td{font-weight:700;font-size:16px;border-bottom:0}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:70vh;gap:10px;padding:20px}
+.center svg{width:90px;height:72px}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:100;max-width:90vw;font-size:14px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.modal .box{background:var(--bg);width:100%;max-width:960px;max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom))}
+@media (min-width:720px){.modal{align-items:center}.modal .box{border-radius:16px;max-height:90vh}}
+.ed{display:grid;grid-template-columns:1fr;gap:12px}
+@media (min-width:860px){.ed{grid-template-columns:1.3fr 1fr}}
+.ed canvas{width:100%;height:auto;background:#000;border-radius:8px;touch-action:none;display:block}
+.sl{display:grid;grid-template-columns:6.5em 1fr 3em;gap:6px;align-items:center;font-size:13px;margin:4px 0}
+.sl input{padding:0}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:6px 0}
+.prog i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
+.stations .st{display:grid;grid-template-columns:1.3fr 1fr 4em 2em;gap:6px;margin-bottom:6px}
+.fees .fe{display:grid;grid-template-columns:1.5fr 1fr 2em;gap:6px;margin-bottom:6px}
+.x{border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer}
+.err{background:var(--ng-soft);color:var(--ng);padding:12px;border-radius:10px;margin:10px 0}
+.need{background:var(--warn-soft);color:var(--warn);border-radius:6px;padding:0 5px;font-size:12px}
+</style>
+</head>
+<body>
+<header class="top" id="hdr" hidden><div class="in">
+  <div class="brand" onclick="go('list')"><svg viewBox="0 0 60 48"><path d="M3 22 30 4l27 18" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 20a5 5 0 0 1 10 0v4H25z" fill="currentColor"/><rect x="25" y="26" width="4.5" height="5" fill="currentColor"/><rect x="30.5" y="26" width="4.5" height="5" fill="currentColor"/></svg>Sumika<small>棲み家</small></div>
+  <nav><button id="nList" onclick="go('list')">一覧</button><button id="nNew" onclick="go('new')">＋登録</button><button id="nMenu" onclick="menu()">…</button></nav>
+</div></header>
+<main class="wrap" id="app"><div class="center"><span><span class="spin"></span> 読み込み中…</span></div></main>
+<div id="modal"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+/* ===== 接続先（設定手順書の手順で書き換えます） ===== */
+const CFG = {
+  API_URL: '__API_URL__',     // Sumika API（自分として実行）のウェブアプリURL
+  LOGIN_URL: '__LOGIN_URL__'  // Sumika ログイン（アクセスしているユーザーとして実行）のウェブアプリURL
+};
+</script>
+<script>
+/* ===== 文面・初期費用・画像処理の計算（画面と切り離した部分） ===== */
+const L = {};
+L.num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(String(v).replace(/[^\d.\-]/g, '')); return isNaN(n) ? null : n; };
+L.yen = v => { const n = L.num(v); return n === null ? '要確認' : n.toLocaleString('ja-JP') + '円'; };
+L.man = v => { const n = L.num(v); return n === null ? '要確認' : (Math.round(n / 100) / 100).toString() + '万円'; };
+L.kyoeki = v => { const n = L.num(v); return n === null ? '要確認' : n === 0 ? 'なし' : n.toLocaleString('ja-JP') + '円'; };
+L.wardOf = addr => { const m = String(addr || '').replace(/^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)/, '').match(/^(.+?市.+?区|.+?[市区町村])/); return m ? m[1] : ''; };
+L.shortLine = s => String(s || '').replace(/^(JR|ＪＲ|東京メトロ|都営|東急|京王|小田急|西武|東武|京急|京成|相鉄|りんかい線)/, '').trim() || String(s || '');
+L.madoriLabel = m => /^1R$|^ワンルーム$/i.test(String(m || '').trim()) ? 'ワンルーム' : String(m || '');
+L.sta = s => String(s || '').replace(/駅$/, '');
+L.tag = s => '#' + String(s || '').replace(/[\s　・,，、。!！?？()（）「」『』#＃&＆'’\-－]/g, '');
+L.mark = v => { const s = String(v || ''); return /^(可|有|あり|○|〇)/.test(s) ? '○' : /^(不可|無|なし|×)/.test(s) ? '×' : /相談/.test(s) ? '相談' : ''; };
+L.lines = v => Array.isArray(v) ? v.filter(Boolean) : String(v || '').split(/\n|、(?=[^）)]*(?:（|\(|$))/).map(x => x.trim()).filter(Boolean);
+L.list = v => Array.isArray(v) ? v.filter(Boolean) : String(v || '').split(/[、,，\n]/).map(x => x.trim()).filter(Boolean);
+L.dir = d => { const s = String(d || '').replace(/向き$/, ''); return s ? s + '向き' : ''; };
+
+/* 投稿文を組み立てる。ai = { title, series, sentences[], th3, th4, lineIntro } */
+L.compose = (no, d, ai, set, tanto) => {
+  const st = (d.stations || []).filter(x => x && x.station);
+  const s0 = st[0] || {};
+  const area = L.num(d.area);
+  const areaS = area === null ? '要確認' : area + '㎡';
+  const ward = d.ward || L.wardOf(d.address);
+  // スレッズ①
+  const tags = [L.sta(s0.station) + '駅', L.madoriLabel(d.madori), areaS];
+  if (L.mark(d.pets) === '○') tags.push('ペット可');
+  const th1 = ['📍' + ward, tags.join('｜'), ai.th3 || '', ai.th4 || ''].filter(Boolean).join('\n');
+  // スレッズ②（コメント欄）
+  const th2 = [
+    '物件コード「' + no + '」',
+    '🏠 賃料: ' + L.man(d.rent) + '/共益費: ' + L.kyoeki(d.kanri),
+    '🚪' + (d.madori || '要確認') + '/' + areaS,
+    '📍 ' + (d.address || '要確認'),
+    '🚉 ' + [s0.line, s0.station ? L.sta(s0.station) + '駅' : '', s0.walk ? '徒歩' + s0.walk + '分' : ''].filter(Boolean).join(' '),
+    'お引っ越しを考えている方はこちら', '→ ' + set.line, 'Instagram', '→ ' + set.insta, set.intro
+  ].join('\n');
+  // インスタ
+  const fl = d.floor ? d.floor + '階' + ((d.floors || d.direction) ? '（' + [d.floors ? d.floors + '階建' : '', L.dir(d.direction)].filter(Boolean).join('・') + '）' : '') : '要確認';
+  const staL = st.length ? st.map((x, i) => (i ? '　　' : '駅｜') + L.tag(L.sta(x.station) + '駅') + ' 徒歩' + (x.walk || '?') + '分' + (st.length > 1 ? '（' + L.shortLine(x.line) + '）' : '')).join('\n') : '駅｜要確認';
+  const eq = ['2人入居｜' + (L.mark(d.twoPeople) || '要確認'), 'ペット｜' + (L.mark(d.pets) || '要確認')];
+  if (L.mark(d.elevator)) eq.push('エレベーター｜' + L.mark(d.elevator));
+  const notes = L.lines(d.notes).map(x => '※' + x.replace(/^※/, ''));
+  if (d.contract && /定期/.test(d.contract)) notes.unshift('※' + d.contract.replace(/^※/, '') + 'となります。');
+  const body = (ai.sentences || []).map(s => s.trim()).filter(Boolean).join('\n\n');
+  const ig = [
+    '「' + (ai.title || '') + '」', '',
+    (ai.series ? 'Sumikaの' + ai.series.replace(/^Sumikaの/, '') + '。\n\n' : '') + body, '',
+    'お問い合わせお待ちしております！', '',
+    '担当：' + (tanto.tanto || ''), tanto.ig || '', '',
+    '＜賃貸条件＞',
+    '階数｜' + fl, '広さ｜' + areaS, '間取｜' + (d.madori || '要確認'),
+    '賃料｜' + L.yen(d.rent), '共益費｜' + L.kyoeki(d.kanri),
+    '敷金｜' + (d.shiki || '要確認'), '礼金｜' + (d.rei || '要確認'),
+    '住所｜' + (d.address || '要確認'), staL,
+    '物件名｜' + (d.name ? L.tag(d.name) : '要確認'), '',
+    '＜設備・特徴＞', eq.join('\n'), '',
+    '設備・その他｜' + L.list(d.features).join('、'), '',
+    '物件No.｜' + no, set.note
+  ].concat(notes).concat(['', '📩 図面・初期費用・内覧予約は', 'プロフィールの公式LINEで〈' + no + '〉と送信してください。', '※DMでは資料をお渡しできないため、ご協力をお願いします！']).join('\n');
+  // LINE紹介文
+  const line = [
+    '【物件No.' + no + '】' + (d.name || '') + (d.room ? ' ' + d.room + '号室' : ''),
+    '📍 ' + (d.address || '要確認'),
+    st.map(x => '🚉 ' + (x.line || '') + '「' + L.sta(x.station) + '」駅 徒歩' + (x.walk || '?') + '分').join('\n') || '🚉 要確認',
+    '🏠 ' + (d.madori || '要確認') + '／' + areaS + (d.direction ? '／' + L.dir(d.direction) : '') + (d.built ? '／' + d.built + '築' : ''),
+    '💴 賃料 ' + L.yen(d.rent) + '＋共益費 ' + L.kyoeki(d.kanri),
+    '　 敷金 ' + (d.shiki || '要確認') + '／礼金 ' + (d.rei || '要確認'),
+    '', ai.lineIntro || '', '',
+    '初期費用のお見積もりもすぐにお出しできます。内見のご希望日時をお知らせください😊'
+  ].join('\n');
+  return { th1, th2, ig, line };
+};
+
+/* 敷金・礼金の表記から金額を出す */
+L.deposit = (txt, rent) => {
+  const s = String(txt || '').trim();
+  if (!s || /^(なし|無|0|０|ゼロ|-|ー)/.test(s)) return 0;
+  const m = s.match(/([\d.]+)\s*(ヶ月|ケ月|か月|カ月|ヵ月|ヶ|月)/);
+  if (m) return Math.round(Number(m[1]) * (L.num(rent) || 0));
+  const n = L.num(s); return n === null ? null : n;
+};
+L.dim = (y, m) => new Date(y, m, 0).getDate();
+/* 初期費用：仲介手数料は賃料1ヶ月＋税。日割りは入居日からその月末まで */
+L.cost = (d, opt) => {
+  const rent = L.num(d.rent) || 0, kanri = L.num(d.kanri) || 0, monthly = rent + kanri;
+  const items = [];
+  const add = (label, yen, note) => items.push({ label, yen: yen === null ? null : Math.floor(yen), note: note || '' });
+  add('敷金', L.deposit(d.shiki, rent), d.shiki || '');
+  add('礼金', L.deposit(d.rei, rent), d.rei || '');
+  if (opt.moveIn) {
+    const dt = new Date(opt.moveIn + 'T00:00:00');
+    if (!isNaN(dt)) {
+      const days = L.dim(dt.getFullYear(), dt.getMonth() + 1), left = days - dt.getDate() + 1;
+      add('日割り家賃・共益費', monthly * left / days, (dt.getMonth() + 1) + '月' + dt.getDate() + '日〜末日（' + left + '/' + days + '日）');
+      if (opt.prepay !== false) { const nm = (dt.getMonth() + 1) % 12 + 1; add('前家賃・共益費', monthly, nm + '月分'); }
+    }
+  } else if (opt.prepay !== false) add('前家賃・共益費', monthly, '1ヶ月分');
+  add('仲介手数料', rent * 1.1, '賃料1ヶ月分＋消費税');
+  const rate = L.num(d.hoshoRate), hy = L.num(d.hoshoYen);
+  if (rate !== null) add('保証会社 初回保証料', monthly * rate / 100, '総賃料の' + rate + '%');
+  else if (hy !== null) add('保証会社 初回保証料', hy, d.hosho || '');
+  else if (d.hosho) add('保証会社 初回保証料', null, d.hosho);
+  if (L.num(d.kasai) !== null) add('火災保険', L.num(d.kasai));
+  if (L.num(d.kagi) !== null) add('鍵交換', L.num(d.kagi));
+  (d.otherFees || []).forEach(f => f && f.label && add(f.label, L.num(f.yen)));
+  (opt.extra || []).forEach(f => f && f.label && add(f.label, L.num(f.yen)));
+  const unknown = items.filter(i => i.yen === null).map(i => i.label);
+  const total = items.reduce((a, i) => a + (i.yen || 0), 0);
+  return { items, total, unknown };
+};
+L.costText = (no, d, c, moveIn) => [
+  '【物件No.' + no + '】' + (d.name || '') + (d.room ? ' ' + d.room + '号室' : '') + ' 初期費用のお見積もり',
+  moveIn ? '（' + moveIn.replace(/^(\d+)-(\d+)-(\d+)$/, (a, y, m, dd) => Number(m) + '月' + Number(dd) + '日') + 'ご入居の場合）' : ''
+].filter(Boolean).concat(c.items.filter(i => i.yen !== 0).map(i => '・' + i.label + '：' + (i.yen === null ? '要確認' : i.yen.toLocaleString('ja-JP') + '円') + (i.note && i.yen !== null && !/円/.test(i.note) ? '（' + i.note + '）' : '')))
+  .concat(['', '合計：' + c.total.toLocaleString('ja-JP') + '円' + (c.unknown.length ? '＋要確認の項目' : ''), '※金額は概算です。保証会社の審査結果や契約内容により変わる場合がございます。']).join('\n');
+
+/* ===== 画像処理 ===== */
+L.clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+/* 縮小画像の統計から自動補正の値を出す（色相・彩度は変えない） */
+L.autoParams = (px, w, h) => {
+  // ホワイトバランス：中間の明るさで色の偏りが小さい画素の平均をグレーに寄せる
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i], g = px[i + 1], b = px[i + 2], y = (77 * r + 150 * g + 29 * b) >> 8;
+    hist[y]++;
+    if (y > 40 && y < 235) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 60) { sr += r; sg += g; sb += b; n++; } }
+  }
+  let wb = [1, 1, 1];
+  if (n > 50) { const m = (sr + sg + sb) / 3 / n; wb = [m / (sr / n), m / (sg / n), m / (sb / n)].map(x => L.clamp(1 + (x - 1) * 0.6, 0.9, 1.1)); }
+  const total = px.length / 4, pct = p => { let c = 0; for (let i = 0; i < 256; i++) { c += hist[i]; if (c >= total * p) return i / 255; } return 1; };
+  const bp = Math.min(pct(0.003), 0.08), wp = Math.max(pct(0.995), 0.85), med = L.clamp((pct(0.5) - bp) / (wp - bp), 0.05, 0.95);
+  const gamma = L.clamp(Math.log(0.5) / Math.log(med), 0.6, 1.1);
+  const p10 = pct(0.1), clip = 1 - (function () { let c = 0; for (let i = 0; i < 250; i++) c += hist[i]; return c / total; })();
+  return { wb, bp, wp, exposure: Math.round(-100 * Math.log2(gamma)), shadows: p10 < 0.12 ? 40 : 20, highlights: clip > 0.03 ? -30 : -10, contrast: 10, warmth: 0, sharpen: 30 };
+};
+/* 明るさのトーンカーブ（0〜255の明るさ → 倍率） */
+L.ratioLUT = p => {
+  const lut = new Float32Array(256), g = Math.pow(2, -(p.exposure || 0) / 100), c = (p.contrast || 0) / 100 * 0.6;
+  const bp = p.bp || 0, wp = p.wp || 1, sh = (p.shadows || 0) / 100, hl = -(p.highlights || 0) / 100;
+  for (let i = 0; i < 256; i++) {
+    let x = L.clamp((i / 255 - bp) / Math.max(wp - bp, 0.01), 0, 1);
+    x = Math.pow(x, g);
+    x += sh * 0.7 * x * (1 - x) * (1 - x);
+    x -= hl * 0.5 * x * x * (1 - x);
+    x += c * (x - 0.5) * 4 * x * (1 - x);
+    x = L.clamp(x, 0, 1);
+    lut[i] = i === 0 ? x * 255 : x * 255 / i;
+  }
+  return lut;
+};
+/* 画素に補正をかける（明るさだけを変えて色の比率は保つ） */
+L.apply = (px, p) => {
+  const lut = L.ratioLUT(p), wm = (p.warmth || 0) / 100 * 0.06;
+  const gr = (p.wb ? p.wb[0] : 1) * (1 + wm), gg = p.wb ? p.wb[1] : 1, gb = (p.wb ? p.wb[2] : 1) * (1 - wm);
+  for (let i = 0; i < px.length; i += 4) {
+    let r = px[i] * gr, g = px[i + 1] * gg, b = px[i + 2] * gb;
+    const y = L.clamp((77 * r + 150 * g + 29 * b) >> 8, 0, 255);
+    const k = y === 0 ? 0 : lut[y];
+    if (y === 0) { r = g = b = lut[0]; } else { r *= k; g *= k; b *= k; }
+    const mx = Math.max(r, g, b);
+    if (mx > 255) { const s = 255 / mx, yy = (77 * r + 150 * g + 29 * b) / 256; r = yy + (r - yy) * s; g = yy + (g - yy) * s; b = yy + (b - yy) * s; } // 白飛び部分は色を保ったまま収める
+    px[i] = r; px[i + 1] = g; px[i + 2] = b;
+  }
+};
+/* 輪郭をくっきり（明るさだけにアンシャープマスク） */
+L.sharpen = (px, w, h, amount) => {
+  const a = (amount || 0) / 100 * 0.9; if (a <= 0) return;
+  const Y = new Uint8ClampedArray(w * h), T = new Uint16Array(w * h);
+  for (let i = 0, j = 0; j < Y.length; i += 4, j++) Y[j] = (77 * px[i] + 150 * px[i + 1] + 29 * px[i + 2]) >> 8;
+  for (let y = 0; y < h; y++) { const o = y * w; for (let x = 0; x < w; x++) T[o + x] = Y[o + Math.max(x - 1, 0)] + Y[o + x] + Y[o + Math.min(x + 1, w - 1)]; }
+  for (let y = 0; y < h; y++) {
+    const o = y * w, u = Math.max(y - 1, 0) * w, dn = Math.min(y + 1, h - 1) * w;
+    for (let x = 0; x < w; x++) {
+      const blur = (T[u + x] + T[o + x] + T[dn + x]) / 9, dv = a * (Y[o + x] - blur), i = (o + x) * 4;
+      px[i] += dv; px[i + 1] += dv; px[i + 2] += dv;
+    }
+  }
+};
+/* 縦の線から傾きを推定（度。正＝上が右に傾いている＝時計回り）。補正は逆向き（マイナス）に回す */
+L.tilt = (px, w, h) => {
+  const Y = new Float32Array(w * h);
+  for (let i = 0, j = 0; j < Y.length; i += 4, j++) Y[j] = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+  const bins = new Float32Array(81); let tot = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const o = y * w + x;
+    const gx = Y[o - w + 1] + 2 * Y[o + 1] + Y[o + w + 1] - Y[o - w - 1] - 2 * Y[o - 1] - Y[o + w - 1];
+    const gy = Y[o + w - 1] + 2 * Y[o + w] + Y[o + w + 1] - Y[o - w - 1] - 2 * Y[o - w] - Y[o - w + 1];
+    const m = Math.abs(gx) + Math.abs(gy);
+    if (m < 120 || Math.abs(gx) < 3 * Math.abs(gy)) continue;
+    const ang = Math.atan(gy / gx) * 180 / Math.PI; // 縦の線からのずれ
+    if (Math.abs(ang) > 8) continue;
+    bins[Math.round((ang + 8) * 5)] += m; tot += m;
+  }
+  if (tot === 0) return 0;
+  let best = 0; for (let i = 1; i < 81; i++) if (bins[i] > bins[best]) best = i;
+  let s = 0, ws = 0; for (let i = Math.max(best - 2, 0); i <= Math.min(best + 2, 80); i++) { s += bins[i] * (i / 5 - 8); ws += bins[i]; }
+  const deg = s / ws;
+  return (bins[best] / tot > 0.04 && Math.abs(deg) >= 0.3 && Math.abs(deg) <= 6) ? Math.round(deg * 10) / 10 : 0;
+};
+/* 出力サイズと切り抜き位置。iPhoneのブラウザの上限（約1,670万画素）を超えないようにする */
+L.MAXPX = 16000000;
+L.geom = (sw, sh, p) => {
+  const R = { '3:4': 3 / 4, '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16, '4:3': 4 / 3, 'orig': sw / sh }[p.ratio || '3:4'] || 3 / 4;
+  let W, H; if (sw / sh > R) { H = sh; W = Math.round(sh * R); } else { W = sw; H = Math.round(sw / R); }
+  const k = Math.min(1, Math.sqrt(L.MAXPX / (W * H))); W = Math.round(W * k); H = Math.round(H * k);
+  const th = (p.tilt || 0) * Math.PI / 180, cs = Math.abs(Math.cos(th)), sn = Math.abs(Math.sin(th));
+  const cover = Math.max((W * cs + H * sn) / sw, (W * sn + H * cs) / sh);
+  const s = cover * (p.zoom || 1);
+  const slackX = Math.max(0, sw * s - (W * cs + H * sn)) / 2, slackY = Math.max(0, sh * s - (W * sn + H * cs)) / 2;
+  return { W, H, s, th, dx: (p.posX || 0) * slackX, dy: (p.posY || 0) * slackY };
+};
+if (typeof module !== 'undefined') module.exports = L;
+
+</script>
+<script>
+/* ===== 基本 ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
+(() => { const q = new URLSearchParams(location.search); if (q.has('t')) { ls.set('sm_token', q.get('t')); history.replaceState(null, '', location.pathname); } })();
+let TOKEN = ls.get('sm_token');
+const S = { view: 'list', filter: 'active', tab: 'gaiyo', thumbs: {}, covers: {}, cur: null, ratio: ls.get('sm_ratio') || '3:4' };
+const LOGO = $('.brand svg') ? $('.brand svg').outerHTML : '';
+
+function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, ms || 2600); }
+function api(action, args) {
+  return fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: TOKEN, action, args: args || {} }), redirect: 'follow' })
+    .then(r => { if (!r.ok) throw new Error('サーバーの応答がありません（' + r.status + '）'); return r.json(); }, () => { throw new Error('通信に失敗しました。電波の良いところでもう一度お試しください'); })
+    .then(r => {
+      if (r && r.error) {
+        if (r.error === 'LOGIN') { showLogin(); throw new Error('ログインが必要です'); }
+        if (/^NOUSER:/.test(r.error)) { showNoUser(r.error.slice(7)); throw new Error('利用者に登録されていません'); }
+        throw new Error(r.error);
+      }
+      return r;
+    });
+}
+function busy(btn, on, label) { if (!btn) return; if (on) { btn.dataset.l = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + (label || '処理中…'); } else { btn.disabled = false; btn.innerHTML = btn.dataset.l || btn.innerHTML; } }
+const fail = e => { console.error(e); if (!/ログイン|登録されていません/.test(e.message)) toast(e.message, 5000); };
+const days = iso => iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 864e5) : null;
+const fmtDate = iso => iso ? iso.slice(0, 16).replace('T', ' ').replace(/-/g, '/') : '';
+const copy = (t, what) => { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast((what || '') + 'コピーしました'), () => { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast((what || '') + 'コピーしました'); }); };
+const b64ToBlob = (b64, mime) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime || 'image/jpeg' }); };
+const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('ファイルを読み込めませんでした')); r.readAsDataURL(b); });
+const pad4 = n => ('0000' + Number(n)).slice(-4);
+const wakeLock = { l: null, async on() { try { this.l = await navigator.wakeLock.request('screen'); } catch (e) {} }, off() { try { this.l && this.l.release(); } catch (e) {} this.l = null; } };
+
+/* ===== ログイン ===== */
+function showLogin() {
+  $('#hdr').hidden = true; ls.set('sm_token', ''); TOKEN = '';
+  $('#app').innerHTML = `<div class="center">${LOGO}<h1>Sumika -棲み家-</h1>
+    ${/^https:/.test(CFG.LOGIN_URL) ? `<p class="muted">Googleアカウントで本人確認をしてから開きます。</p><a class="btn" href="${esc(CFG.LOGIN_URL)}">Googleアカウントで開始</a><p class="muted">確認は30日ごとに1回です。</p>`
+    : `<p class="muted">接続先の設定がまだ終わっていません。設定手順書の「アプリに接続先を書き込む」を行ってください。</p>`}</div>`;
+}
+function showNoUser(email) {
+  $('#hdr').hidden = true;
+  $('#app').innerHTML = `<div class="center">${LOGO}<h1>利用者に登録されていません</h1><p class="muted">このGoogleアカウント（${esc(email)}）は、まだ利用者に登録されていません。管理者にこのアカウントを伝えて、登録してもらってください。</p><a class="btn ghost" href="${esc(CFG.LOGIN_URL)}">別のアカウントで開始</a></div>`;
+}
+function menu() {
+  modal(`<h2>${esc(S.me.name)}${S.me.admin ? '（管理者）' : ''}</h2><p class="muted">${esc(S.me.email)}</p>
+    ${S.sheetUrl ? `<p><a class="btn ghost full" href="${esc(S.sheetUrl)}" target="_blank">管理用スプレッドシート（利用者・設定）</a></p>` : ''}
+    ${S.rootUrl ? `<p><a class="btn ghost full" href="${esc(S.rootUrl)}" target="_blank">写真の保存フォルダ（Googleドライブ）</a></p>` : ''}
+    <label class="f"><span>写真の縦横比（新しく追加する写真）</span><select id="mRatio">${['3:4', '4:5', '1:1', '9:16', '4:3', 'orig'].map(r => `<option value="${r}" ${S.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>
+    <p><button class="btn ghost full" onclick="ls.set('sm_ratio',$('#mRatio').value);S.ratio=$('#mRatio').value;closeModal();toast('保存しました')">比率を保存</button></p>
+    <p><button class="btn ghost full" onclick="closeModal();showLogin()">ログアウト</button></p><p><button class="btn full" onclick="closeModal()">閉じる</button></p>`);
+}
+function modal(html) { $('#modal').innerHTML = `<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">${html}</div></div>`; document.body.style.overflow = 'hidden'; }
+function closeModal() { $('#modal').innerHTML = ''; document.body.style.overflow = ''; }
+
+/* ===== 起動 ===== */
+function boot() {
+  if (!TOKEN) { showLogin(); return; }
+  api('init').then(d => {
+    Object.assign(S, d);
+    $('#hdr').hidden = false;
+    const h = location.hash.match(/^#(\d{4})(?:\/(\w+))?/);
+    if (h) openProp(h[1], h[2]); else go('list');
+    const a = alerts();
+    if ((a.stale.length || a.end.length) && !sessionStorage.getItem('sm_alert')) { sessionStorage.setItem('sm_alert', '1'); alertModal(a); }
+  }).catch(e => { if (!/ログイン|登録されていません/.test(e.message)) $('#app').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn" onclick="boot()">もう一度読み込む</button>`; });
+}
+function refreshList() { return api('init').then(d => Object.assign(S, d)); }
+function go(v) {
+  S.view = v; $('#nList').classList.toggle('on', v === 'list'); $('#nNew').classList.toggle('on', v === 'new');
+  if (v === 'list') { history.replaceState(null, '', location.pathname); renderList(); }
+  if (v === 'new') renderNew();
+  window.scrollTo(0, 0);
+}
+
+/* ===== お知らせ（2週間未確認・募集終了コメント） ===== */
+function alerts() {
+  const lim = S.settings.stale || 14;
+  const stale = S.list.filter(p => (p.status === '募集中' || p.status === '申込あり') && (days(p.checked) === null || days(p.checked) >= lim));
+  const end = S.list.filter(p => p.endPending);
+  return { stale, end, lim };
+}
+function alertModal(a) {
+  modal(`<h2>確認が必要な物件があります</h2>${alertHtml(a)}<p><button class="btn full" onclick="closeModal()">閉じる</button></p>`);
+}
+function alertHtml(a) {
+  let h = '';
+  if (a.stale.length) h += `<div class="alert"><b>募集状況を${a.lim}日以上確認していない物件：${a.stale.length}件</b><ul>${a.stale.map(p => `<li><a href="#${p.no}/kakunin" onclick="closeModal();openProp('${p.no}','kakunin');return false">${p.no} ${esc(p.name)}</a>（${p.checked ? days(p.checked) + '日前' : '未確認'}）</li>`).join('')}</ul></div>`;
+  if (a.end.length) h += `<div class="alert ng"><b>募集終了のコメントをまだ追記していない物件：${a.end.length}件</b><ul>${a.end.map(p => `<li><a href="#${p.no}/kakunin" onclick="closeModal();openProp('${p.no}','kakunin');return false">${p.no} ${esc(p.name)}</a></li>`).join('')}</ul></div>`;
+  return h;
+}
+
+/* ===== 一覧 ===== */
+function renderList() {
+  const a = alerts();
+  const F = { active: ['募集中', '申込あり', '準備中'], '募集中': ['募集中'], '申込あり': ['申込あり'], '準備中': ['準備中'], '終了': ['終了'], all: null };
+  const q = (S.q || '').trim();
+  let list = S.list.filter(p => !F[S.filter] || F[S.filter].includes(p.status));
+  if (q) list = S.list.filter(p => (p.no + ' ' + p.name + ' ' + p.ward + ' ' + p.station).includes(q.replace(/^0+(?=\d)/, '')) || p.no === pad4(q));
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:4px"><input id="q" class="grow" inputmode="search" placeholder="物件番号（例：0089）・物件名・駅で探す" value="${esc(q)}"><button class="btn" id="qGo">開く</button></div>
+    ${alertHtml(a)}
+    <div class="filters">${[['active', '掲載中'], ['募集中', '募集中'], ['申込あり', '申込あり'], ['準備中', '準備中'], ['終了', '終了'], ['all', 'すべて']].map(([k, l]) => `<button class="${S.filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div class="list">${list.map(card).join('') || '<p class="muted">該当する物件はありません。</p>'}</div>`;
+  $('#q').oninput = e => { S.q = e.target.value; clearTimeout(renderList.t); renderList.t = setTimeout(() => { const pos = e.target.selectionStart; renderList(); const qq = $('#q'); qq.focus(); qq.setSelectionRange(pos, pos); }, 350); };
+  const openQ = () => { const v = $('#q').value.trim(); if (/^\d{1,4}$/.test(v)) openProp(pad4(v)); else if (list[0]) openProp(list[0].no); };
+  $('#qGo').onclick = openQ; $('#q').onkeydown = e => { if (e.key === 'Enter') openQ(); };
+  document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { S.filter = b.dataset.f; S.q = ''; renderList(); });
+  const need = list.map(p => p.no).filter(n => !(n in S.covers) && S.list.find(p => p.no === n).thumb);
+  for (let i = 0; i < need.length; i += 12) {
+    const part = need.slice(i, i + 12); part.forEach(n => S.covers[n] = '');
+    api('cover', { nos: part }).then(r => { Object.assign(S.covers, r.covers); part.forEach(n => { const el = document.querySelector(`[data-cv="${n}"]`); if (el && S.covers[n]) el.style.backgroundImage = `url(data:image/jpeg;base64,${S.covers[n]})`; }); }).catch(() => {});
+  }
+}
+function card(p) {
+  const d = days(p.checked), lim = S.settings.stale || 14;
+  const late = (p.status === '募集中' || p.status === '申込あり') && (d === null || d >= lim);
+  return `<a class="pc" href="#${p.no}" onclick="openProp('${p.no}');return false">
+    <div class="ph" data-cv="${p.no}" style="${S.covers[p.no] ? `background-image:url(data:image/jpeg;base64,${S.covers[p.no]})` : ''}"></div>
+    <div class="grow"><div class="row"><span class="no">${p.no}</span><span class="chip ${esc(p.status)}">${esc(p.status)}</span>${p.adOK !== '可' ? `<span class="chip ${p.adOK === '不可' ? 'ng' : 'warn'}">広告${esc(p.adOK)}</span>` : ''}</div>
+    <div class="nm">${esc(p.name || '（物件名未入力）')}${p.room ? ' ' + esc(p.room) : ''}</div>
+    <div class="muted">${esc(p.ward)} ${p.station ? esc(p.station) + '駅' + (p.walk ? ' 徒歩' + p.walk + '分' : '') : ''}</div>
+    <div class="muted">${p.rent ? L.yen(p.rent) : ''} ${esc(p.madori)} ${p.area ? p.area + '㎡' : ''}</div>
+    <div class="muted" style="${late ? 'color:var(--warn);font-weight:600' : ''}">${p.checked ? '確認：' + d + '日前' : '確認：まだ'}${p.endPending ? ' ／ <span style="color:var(--ng);font-weight:600">終了コメント未追記</span>' : ''}</div></div></a>`;
+}
+
+/* ===== 項目の定義 ===== */
+const FIELDS = [
+  ['物件', [['name', '物件名', 'req'], ['room', '号室'], ['address', '所在地（番地まで）', 'req'], ['ward', 'エリア（区市町村）'], ['madori', '間取り', 'req'], ['area', '専有面積（㎡）', 'num'], ['floor', '所在階', 'num'], ['floors', '建物の階数', 'num'], ['direction', '向き'], ['built', '築年月'], ['structure', '構造']]],
+  ['賃料・条件', [['rent', '賃料（円）', 'num req'], ['kanri', '共益費・管理費（円）', 'num'], ['shiki', '敷金（例：1ヶ月／なし）'], ['rei', '礼金（例：1ヶ月／なし）'], ['contract', '契約形態'], ['freeRent', 'フリーレント'], ['pets', 'ペット（可／不可／相談）'], ['twoPeople', '2人入居（可／不可）'], ['elevator', 'エレベーター（有／無）'], ['moveIn', '入居可能時期'], ['avail', '現況']]],
+  ['初期費用の項目', [['hosho', '保証会社の条件'], ['hoshoRate', '初回保証料（総賃料の％）', 'num'], ['hoshoYen', '初回保証料（定額・円）', 'num'], ['kasai', '火災保険（円）', 'num'], ['kagi', '鍵交換（円）', 'num']]],
+  ['設備・注記', [['features', '設備・特徴（、区切り）', 'area'], ['notes', '注記（1行に1つ。投稿の※欄に入ります）', 'area'], ['memo', '投稿文に入れたいポイント（担当者メモ）', 'area']]],
+  ['元付・管理会社', [['kanriCompany', '会社名'], ['kanriTel', '電話番号', 'tel'], ['adFee', 'AD']]]
+];
+function fieldVal(d, k) { const v = d[k]; return Array.isArray(v) ? (k === 'notes' ? v.join('\n') : v.join('、')) : (v == null ? '' : v); }
+function formHtml(d) {
+  return FIELDS.map(([g, fs]) => `<h3>${g}</h3><div class="${g === '設備・注記' ? '' : 'grid2'}">${fs.map(([k, l, t]) => {
+    t = t || ''; const v = fieldVal(d, k), need = /req/.test(t) && (v === '' || v == null);
+    return `<label class="f ${/req/.test(t) ? 'req' : ''}"><span>${l}${need ? ' <i class="need">要確認</i>' : ''}</span>${/area/.test(t) ? `<textarea data-k="${k}" rows="3">${esc(v)}</textarea>` : `<input data-k="${k}" ${/num/.test(t) ? 'inputmode="decimal"' : /tel/.test(t) ? 'type="tel"' : ''} value="${esc(v)}">`}${k === 'kanriTel' && v ? `<a class="btn small ghost" style="margin-top:4px" href="tel:${esc(String(v).replace(/[^\d+]/g, ''))}">📞 電話する</a>` : ''}</label>`;
+  }).join('')}</div>`).join('') +
+  `<h3>最寄り駅</h3><div class="stations" id="stations">${(d.stations && d.stations.length ? d.stations : [{}]).map(stRow).join('')}</div><button class="btn small ghost" onclick="$('#stations').insertAdjacentHTML('beforeend',stRow({}))">＋駅を追加</button>
+   <h3>その他の初期費用（室内消毒・サポートなど）</h3><div class="fees" id="fees">${(d.otherFees || []).map(feRow).join('')}</div><button class="btn small ghost" onclick="$('#fees').insertAdjacentHTML('beforeend',feRow({}))">＋項目を追加</button>`;
+}
+const stRow = s => `<div class="st"><input placeholder="路線（例：JR山手線）" data-s="line" value="${esc(s.line || '')}"><input placeholder="駅名" data-s="station" value="${esc(L.sta(s.station || ''))}"><input placeholder="徒歩" inputmode="numeric" data-s="walk" value="${esc(s.walk || '')}"><button class="x" onclick="this.parentNode.remove()">×</button></div>`;
+const feRow = f => `<div class="fe"><input placeholder="項目名" data-e="label" value="${esc(f.label || '')}"><input placeholder="金額（円）" inputmode="numeric" data-e="yen" value="${esc(f.yen == null ? '' : f.yen)}"><button class="x" onclick="this.parentNode.remove()">×</button></div>`;
+function readForm(root) {
+  const d = {};
+  root.querySelectorAll('[data-k]').forEach(el => {
+    const k = el.dataset.k, v = el.value.trim();
+    if (k === 'features') d[k] = L.list(v); else if (k === 'notes') d[k] = v.split('\n').map(x => x.trim()).filter(Boolean);
+    else if (['area', 'floor', 'floors', 'rent', 'kanri', 'hoshoRate', 'hoshoYen', 'kasai', 'kagi'].includes(k)) d[k] = L.num(v); else d[k] = v;
+  });
+  d.stations = [...root.querySelectorAll('.st')].map(r => ({ line: r.querySelector('[data-s=line]').value.trim(), station: L.sta(r.querySelector('[data-s=station]').value.trim()), walk: L.num(r.querySelector('[data-s=walk]').value) })).filter(s => s.station);
+  d.otherFees = [...root.querySelectorAll('.fe')].map(r => ({ label: r.querySelector('[data-e=label]').value.trim(), yen: L.num(r.querySelector('[data-e=yen]').value) })).filter(f => f.label);
+  if (!d.ward) d.ward = L.wardOf(d.address);
+  return d;
+}
+function cleanAI(f) {
+  const d = Object.assign({}, f || {});
+  Object.keys(d).forEach(k => { if (d[k] === null) delete d[k]; });
+  if (d.stations) d.stations = d.stations.map(s => ({ line: s.line || '', station: L.sta(s.station || ''), walk: L.num(s.walk) }));
+  return d;
+}
+
+/* ===== 新規登録 ===== */
+function renderNew() {
+  S.newFile = null; S.newData = null;
+  $('#app').innerHTML = `<h1>物件を登録</h1>
+    <div class="card"><b>1. 募集図面（マイソク）を読み込む</b><p class="muted">PDFか写真を選ぶと、AIが内容を読み取ります。読み取った内容は登録前に確認・修正できます。</p>
+      <input type="file" id="mz" accept="application/pdf,image/*"><div class="row" style="margin-top:8px"><button class="btn" id="mzGo" disabled>読み取る</button><button class="btn ghost" id="mzSkip">図面なしで入力する</button></div></div>
+    <div id="newForm"></div>`;
+  $('#mz').onchange = e => { S.newFile = e.target.files[0] || null; $('#mzGo').disabled = !S.newFile; };
+  $('#mzGo').onclick = async e => {
+    const b = e.currentTarget; busy(b, true, '読み取り中…（30秒ほど）');
+    try {
+      const f = S.newFile; let b64, mime = f.type || 'image/jpeg';
+      if (/pdf/.test(mime)) b64 = await blobToB64(f);
+      else { const img = await loadImage(f); const c = scaleCanvas(img, 2200); b64 = (await canvasBlobB64(c, 0.9)); mime = 'image/jpeg'; }
+      const r = await api('extract', { b64, mime });
+      showNewForm(cleanAI(r.fields));
+    } catch (err) { fail(err); } finally { busy(b, false); }
+  };
+  $('#mzSkip').onclick = () => showNewForm({});
+}
+function showNewForm(d) {
+  S.newData = d;
+  const ad = d.adOK === '可' ? '可' : d.adOK === '不可' ? '不可' : '未確認';
+  $('#newForm').innerHTML = `<div class="card"><b>2. 内容を確認して登録</b>
+    <p class="muted">「要確認」の項目は図面から読み取れなかったところです。推測では埋めていません。</p>
+    <div class="grid2"><label class="f"><span>広告掲載の可否</span><select id="nAd">${['未確認', '可', '不可'].map(x => `<option ${x === ad ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label class="f"><span>担当（投稿に表示）</span><select id="nTanto">${S.tantos.map(t => `<option ${t.tanto === S.me.name ? 'selected' : ''}>${esc(t.tanto)}</option>`).join('')}</select></label></div>
+    ${d.adOK == null && S.newFile ? '<p class="alert">図面に広告掲載の可否が書かれていません。元付に確認してから「可」にしてください。</p>' : ''}
+    <div id="nf">${formHtml(d)}</div>
+    <label class="f"><span>内見方法（キーボックスの場所・番号など。登録者・管理者・共有した人だけが見られます）</span><textarea id="nNaiken" rows="3"></textarea></label>
+    <button class="btn full" id="nSave">登録して物件番号を発行</button></div>`;
+  $('#nSave').onclick = async e => {
+    const b = e.currentTarget, data = readForm($('#nf'));
+    data.tanto = $('#nTanto').value;
+    busy(b, true, '登録中…');
+    try {
+      let r = await api('save', { data, adOK: $('#nAd').value, naiken: $('#nNaiken').value.trim() });
+      const no = r.prop.no;
+      if (S.newFile) {
+        busy(b, true, '図面を保存中…');
+        const ext = (S.newFile.name.match(/\.\w+$/) || ['.pdf'])[0];
+        const up = await api('upload', { no, kind: 'zumen', name: no + '_募集図面' + ext, mime: S.newFile.type || 'application/pdf', b64: await blobToB64(S.newFile) });
+        r = await api('save', { no, data: { zumenId: up.id, zumenMime: S.newFile.type || 'application/pdf' } });
+      }
+      toast('物件番号 ' + no + ' で登録しました');
+      await refreshList(); S.cur = r; S.tab = 'photo'; renderDetail();
+      location.hash = no + '/photo';
+    } catch (err) { fail(err); busy(b, false); }
+  };
+  $('#newForm').scrollIntoView({ behavior: 'smooth' });
+}
+
+/* ===== 物件の詳細 ===== */
+function openProp(no, tab) {
+  $('#app').innerHTML = '<div class="center"><span><span class="spin"></span> 読み込み中…</span></div>';
+  S.tab = tab || 'gaiyo'; S.view = 'detail'; $('#nList').classList.remove('on'); $('#nNew').classList.remove('on');
+  api('get', { no }).then(r => { S.cur = r; location.hash = r.prop.no + (S.tab !== 'gaiyo' ? '/' + S.tab : ''); renderDetail(); window.scrollTo(0, 0); })
+    .catch(e => { $('#app').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost" onclick="go('list')">一覧に戻る</button>`; });
+}
+const TABS = [['gaiyo', '概要'], ['photo', '写真'], ['text', '投稿文'], ['cost', '初期費用'], ['kakunin', '確認・内見']];
+function renderDetail() {
+  const p = S.cur.prop, d = p.data;
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:4px"><span class="no" style="font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:18px">${p.no}</span><span class="chip ${esc(p.status)}">${esc(p.status)}</span><span class="chip ${p.adOK === '可' ? 'ok' : p.adOK === '不可' ? 'ng' : 'warn'}">広告${esc(p.adOK)}</span></div>
+    <h1 style="margin-top:2px">${esc(p.name || '（物件名未入力）')}${p.room ? ' ' + esc(p.room) : ''}</h1>
+    <div class="muted">${esc(d.address || '')}</div>
+    <div class="tabs">${TABS.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
+    <div id="tab"></div>`;
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + p.no + (S.tab !== 'gaiyo' ? '/' + S.tab : '')); renderDetail(); });
+  ({ gaiyo: tabGaiyo, photo: tabPhoto, text: tabText, cost: tabCost, kakunin: tabKakunin })[S.tab]();
+}
+function saveData(data, extra) { return api('save', Object.assign({ no: S.cur.prop.no, data }, extra || {})).then(r => { S.cur.prop = r.prop; S.cur.hist = r.hist; const i = S.list.findIndex(x => x.no === r.prop.no); if (i >= 0) S.list[i] = Object.assign(S.list[i], r.prop); return r; }); }
+
+/* --- 概要 --- */
+function tabGaiyo() {
+  const p = S.cur.prop, d = p.data;
+  $('#tab').innerHTML = `<div class="card">
+    <div class="grid2"><label class="f"><span>広告掲載の可否</span><select id="gAd">${['未確認', '可', '不可'].map(x => `<option ${x === p.adOK ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label class="f"><span>担当（投稿に表示）</span><select id="gTanto">${S.tantos.map(t => `<option ${t.tanto === (d.tanto || p.tanto) ? 'selected' : ''}>${esc(t.tanto)}</option>`).join('')}</select></label></div>
+    ${p.adOK !== '可' ? '<p class="alert">広告掲載の可否が「可」になるまで、投稿文は作れません。</p>' : ''}
+    <div id="gf">${formHtml(d)}</div>
+    <button class="btn full" id="gSave">保存</button></div>
+    <div class="card"><b>募集図面</b><p class="muted">${d.zumenId ? '保存済み' : 'まだありません'}</p><div class="row">
+      ${d.zumenId ? '<button class="btn small ghost" id="gZ">図面を開く</button>' : ''}
+      <label class="btn small ghost">${d.zumenId ? '図面を差し替える' : '図面を追加'}<input type="file" id="gZf" accept="application/pdf,image/*" hidden></label>
+      <a class="btn small ghost" href="${esc(p.folderUrl)}" target="_blank">ドライブのフォルダ</a></div></div>`;
+  $('#gSave').onclick = async e => {
+    const b = e.currentTarget, data = readForm($('#gf')); data.tanto = $('#gTanto').value;
+    busy(b, true, '保存中…'); try { await saveData(data, { adOK: $('#gAd').value }); toast('保存しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); }
+  };
+  if ($('#gZ')) $('#gZ').onclick = async e => { const b = e.currentTarget; busy(b, true, '開いています…'); try { const r = await api('file', { no: p.no, id: d.zumenId }); window.open(URL.createObjectURL(b64ToBlob(r.b64, r.mime)), '_blank'); } catch (err) { fail(err); } finally { busy(b, false); } };
+  $('#gZf').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; toast('図面を保存しています…', 8000);
+    try {
+      const ext = (f.name.match(/\.\w+$/) || ['.pdf'])[0];
+      const up = await api('upload', { no: p.no, kind: 'zumen', name: p.no + '_募集図面' + ext, mime: f.type || 'application/pdf', b64: await blobToB64(f) });
+      await saveData({ zumenId: up.id, zumenMime: f.type || 'application/pdf' });
+      if (confirm('この図面をAIで読み直して、空欄の項目を埋めますか？（入力済みの項目はそのまま）')) {
+        let b64 = await blobToB64(f), mime = f.type || 'application/pdf';
+        if (!/pdf/.test(mime)) { const img = await loadImage(f); b64 = await canvasBlobB64(scaleCanvas(img, 2200), 0.9); mime = 'image/jpeg'; }
+        toast('読み取り中…', 30000);
+        const r = await api('extract', { b64, mime }), add = {};
+        Object.entries(cleanAI(r.fields)).forEach(([k, v]) => { const cur = S.cur.prop.data[k]; if (cur == null || cur === '' || (Array.isArray(cur) && !cur.length)) add[k] = v; });
+        await saveData(add);
+      }
+      toast('図面を保存しました'); renderDetail();
+    } catch (err) { fail(err); }
+  };
+}
+
+/* --- 確認・内見 --- */
+function tabKakunin() {
+  const p = S.cur.prop, d = p.data, dd = days(p.checked), lim = S.settings.stale || 14;
+  const canShare = S.me.admin || p.by === S.me.email;
+  $('#tab').innerHTML = `
+    <div class="card"><b>募集状況の確認</b>
+      <p class="${dd === null || dd >= lim ? '' : 'muted'}" style="${dd === null || dd >= lim ? 'color:var(--warn);font-weight:600' : ''}">最終確認：${p.checked ? fmtDate(p.checked) + '（' + dd + '日前）' : 'まだ確認していません'}</p>
+      ${d.kanriTel ? `<p><a class="btn ghost" href="tel:${esc(String(d.kanriTel).replace(/[^\d+]/g, ''))}">📞 ${esc(d.kanriCompany || '管理会社')}に電話</a></p>` : ''}
+      <label class="f"><span>メモ（任意：確認した相手など）</span><input id="kMemo"></label>
+      <div class="grid2">${S.statuses.map(s => `<button class="btn ${s === p.status ? '' : 'ghost'}" data-st="${s}">${s === p.status ? '✓ ' : ''}${s}</button>`).join('')}</div>
+      <p class="muted">状況を確認したら、ボタンを押してください。押した日時が履歴に残ります（同じ状況のままでも押してください）。</p></div>
+    ${p.status === '終了' ? endPanel() : ''}
+    <div class="card"><b>内見方法</b><p class="muted">キーボックスの場所・解除番号など。登録者・管理者・共有した人だけが見られ、見た記録が残ります。</p>
+      <div id="nk">${p.hasNaiken ? '<button class="btn ghost" id="nkShow">表示する</button>' : ''}</div>
+      <textarea id="nkT" rows="3" ${p.hasNaiken ? 'hidden' : ''} placeholder="例：1階ポスト横のキーボックス、解除番号 ○○○○"></textarea>
+      <button class="btn small" id="nkSave" style="margin-top:6px" ${p.hasNaiken ? 'hidden' : ''}>内見方法を保存</button></div>
+    <div class="card"><b>共有</b><p class="muted">共有した人は、この物件をアプリで見られ、ドライブの写真フォルダも開けます。</p>
+      ${canShare ? `<div>${S.users.filter(u => u.email !== p.by).map(u => `<label class="row" style="margin:4px 0"><input type="checkbox" data-sh style="width:auto" value="${esc(u.email)}" ${p.share.includes(u.email) ? 'checked' : ''}> ${esc(u.name)} <span class="muted">${esc(u.email)}</span></label>`).join('') || '<p class="muted">共有できる利用者がいません。</p>'}</div><button class="btn small" id="shSave">共有先を保存</button>` : `<p class="muted">共有先を変えられるのは登録者と管理者です。</p>`}
+      <p class="muted" style="margin-top:8px">登録者：${esc((S.users.find(u => u.email === p.by) || {}).name || p.by)}</p></div>
+    <div class="card"><b>確認の履歴</b><ul class="hist">${S.cur.hist.map(h => `<li>${fmtDate(h.at)}　<span class="chip ${esc(h.status)}">${esc(h.status)}</span>　${esc(h.by)}${h.memo ? '　<span class="muted">' + esc(h.memo) + '</span>' : ''}</li>`).join('') || '<li class="muted">まだありません</li>'}</ul></div>`;
+  document.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
+    const s = b.dataset.st;
+    if (s === '終了' && p.status !== '終了' && !confirm('募集を「終了」にします。インスタ・スレッズのコメント欄に、募集終了の追記が必要になります。よろしいですか？')) return;
+    busy(b, true, '');
+    try { const r = await api('setStatus', { no: p.no, status: s, memo: $('#kMemo').value.trim() }); S.cur = r; await refreshList(); toast('「' + s + '」で記録しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); }
+  });
+  if ($('#nkShow')) $('#nkShow').onclick = async e => { busy(e.currentTarget, true, ''); try { const r = await api('naiken', { no: p.no }); $('#nk').innerHTML = ''; $('#nkT').hidden = false; $('#nkT').value = r.naiken; $('#nkSave').hidden = false; } catch (err) { fail(err); } };
+  $('#nkSave').onclick = async e => { const b = e.currentTarget; busy(b, true, '保存中…'); try { await saveData({}, { naiken: $('#nkT').value.trim() }); toast('保存しました'); } catch (err) { fail(err); } finally { busy(b, false); } };
+  if ($('#shSave')) $('#shSave').onclick = async e => { const b = e.currentTarget; busy(b, true, '保存中…'); try { const r = await api('share', { no: p.no, emails: [...document.querySelectorAll('[data-sh]:checked')].map(x => x.value) }); S.cur = r; toast('共有先を保存しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); } };
+  wireEnd();
+}
+function endPanel() {
+  const e = S.cur.prop.data.end || {};
+  return `<div class="card" style="border-color:var(--ng)"><b>募集終了のコメント追記</b>
+    <p class="muted">インスタとスレッズの投稿のコメント欄に、この文面を追記してください。追記したらチェックを入れます。</p>
+    <textarea id="endT" rows="3">${esc(S.settings.endComment)}</textarea>
+    <div class="row" style="margin:6px 0"><button class="btn small" onclick="copy($('#endT').value,'終了コメントを')">コピー</button></div>
+    <label class="row"><input type="checkbox" style="width:auto" data-end="ig" ${e.ig ? 'checked' : ''}> インスタに追記した</label>
+    <label class="row"><input type="checkbox" style="width:auto" data-end="th" ${e.th ? 'checked' : ''}> スレッズに追記した</label></div>`;
+}
+function wireEnd() {
+  document.querySelectorAll('[data-end]').forEach(c => c.onchange = async () => { try { const r = await api('endDone', { no: S.cur.prop.no, sns: c.dataset.end, val: c.checked }); S.cur = r; await refreshList(); toast('記録しました'); } catch (err) { fail(err); c.checked = !c.checked; } });
+}
+
+/* --- 投稿文 --- */
+function tabText() {
+  const p = S.cur.prop, d = p.data, t = d.texts;
+  const ok = p.adOK === '可';
+  $('#tab').innerHTML = `
+    ${p.status === '終了' ? endPanel() : ''}
+    ${!ok ? '<div class="alert ng">広告掲載の可否が「可」になっていません。元付に確認して、概要タブで「可」にしてから作成してください。</div>' : ''}
+    <div class="card"><b>AIで投稿文を作る</b><p class="muted">物件情報と写真（先頭10枚）をもとに、これまでの投稿の書き方に合わせて作ります。条件の部分は登録内容から自動で入ります。</p>
+      <label class="f"><span>推したいポイント・入れたい話（任意）</span><input id="tHint" placeholder="例：猫足バスタブを主役に。六義園が近い"></label>
+      <button class="btn full" id="tGen" ${ok ? '' : 'disabled'}>${t ? '作り直す' : '投稿文を作る'}</button></div>
+    ${t ? ['th1:スレッズ①（写真と一緒に投稿）', 'th2:スレッズ②（コメント欄に詳細）', 'ig:インスタ', 'line:LINE問い合わせ時の紹介文'].map(x => { const [k, l] = x.split(':'); return `<div class="card copybox"><div class="row"><b class="grow">${l}</b><button class="btn small" data-c="${k}">コピー</button></div><textarea data-tx="${k}" rows="${k === 'ig' ? 18 : k === 'th1' ? 5 : 10}">${esc(t[k])}</textarea></div>`; }).join('') +
+      `<button class="btn ghost full" id="tSave">編集した内容を保存</button><p class="muted">条件（賃料・敷礼など）を概要タブで直したときは、「条件だけ入れ直す」で本文はそのまま条件部分を更新できます。</p><button class="btn ghost full" id="tRe">条件だけ入れ直す</button>` : ''}`;
+  $('#tGen').onclick = async e => {
+    const b = e.currentTarget; busy(b, true, '作成中…（30秒〜1分）');
+    try {
+      const r = await api('write', { no: p.no, hint: $('#tHint').value.trim() });
+      await saveData({ texts: Object.assign(compose(r.ai), { ai: r.ai }) }); toast('投稿文を作りました'); renderDetail();
+    } catch (err) { fail(err); busy(b, false); }
+  };
+  if (!t) return;
+  document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => copy(document.querySelector(`[data-tx="${b.dataset.c}"]`).value));
+  $('#tSave').onclick = async e => { const b = e.currentTarget, nt = Object.assign({}, t); document.querySelectorAll('[data-tx]').forEach(x => nt[x.dataset.tx] = x.value); busy(b, true, '保存中…'); try { await saveData({ texts: nt }); toast('保存しました'); } catch (err) { fail(err); } finally { busy(b, false); } };
+  $('#tRe').onclick = async e => { const b = e.currentTarget; if (!t.ai) return toast('元のAI文章がないため作り直してください'); busy(b, true, '更新中…'); try { await saveData({ texts: Object.assign(compose(t.ai), { ai: t.ai }) }); toast('条件を入れ直しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); } };
+  wireEnd();
+}
+function compose(ai) {
+  const p = S.cur.prop, d = p.data, tn = d.tanto || p.tanto;
+  return L.compose(p.no, Object.assign({}, d, { name: d.name || p.name, room: d.room || p.room }), ai, S.settings, S.tantos.find(x => x.tanto === tn) || { tanto: tn || '', ig: '' });
+}
+
+/* --- 初期費用 --- */
+function tabCost() {
+  const p = S.cur.prop, d = p.data, c0 = d.cost || {};
+  const st = { moveIn: c0.moveIn || '', prepay: c0.prepay !== false, extra: c0.extra || [] };
+  const draw = () => {
+    const c = L.cost(d, st);
+    $('#cTable').innerHTML = `<table class="cost">${c.items.map(i => `<tr><td>${esc(i.label)}<div class="muted">${esc(i.note)}</div></td><td class="y">${i.yen === null ? '<span class="need">要確認</span>' : i.yen.toLocaleString('ja-JP') + '円'}</td></tr>`).join('')}<tr class="t"><td>合計</td><td class="y">${c.total.toLocaleString('ja-JP')}円${c.unknown.length ? '＋要確認' : ''}</td></tr></table>`;
+    S.costText = L.costText(p.no, d, c, st.moveIn);
+  };
+  $('#tab').innerHTML = `<div class="card"><b>初期費用の計算</b>
+    <p class="muted">仲介手数料は賃料1ヶ月分＋消費税。日割りは入居日からその月末まで。保険・保証料などは概要タブの「初期費用の項目」から計算します。</p>
+    <div class="grid2"><label class="f"><span>入居日</span><input type="date" id="cIn" value="${esc(st.moveIn)}"></label>
+    <label class="f"><span>翌月分の前家賃</span><select id="cPre"><option value="1" ${st.prepay ? 'selected' : ''}>含める</option><option value="0" ${st.prepay ? '' : 'selected'}>含めない</option></select></label></div>
+    <h3>この見積もりだけの追加項目</h3><div class="fees" id="cEx">${st.extra.map(feRow).join('')}</div><button class="btn small ghost" onclick="$('#cEx').insertAdjacentHTML('beforeend',feRow({}))">＋項目を追加</button>
+    <div id="cTable" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:10px"><button class="btn grow" id="cCopy">LINE用にコピー</button><button class="btn ghost" id="cSave">保存</button></div></div>`;
+  const read = () => { st.moveIn = $('#cIn').value; st.prepay = $('#cPre').value === '1'; st.extra = [...$('#cEx').querySelectorAll('.fe')].map(r => ({ label: r.querySelector('[data-e=label]').value.trim(), yen: L.num(r.querySelector('[data-e=yen]').value) })).filter(f => f.label); draw(); };
+  $('#tab').oninput = read; $('#tab').onclick = e => { if (e.target.classList.contains('x')) setTimeout(read); };
+  draw();
+  $('#cCopy').onclick = () => copy(S.costText, '見積もりを');
+  $('#cSave').onclick = async e => { const b = e.currentTarget; busy(b, true, ''); try { await saveData({ cost: st }); toast('保存しました'); } catch (err) { fail(err); } finally { busy(b, false); } };
+}
+
+/* ===== 画像の読み込み・補正 ===== */
+function loadImage(src) {
+  return new Promise((res, rej) => { const img = new Image(), url = typeof src === 'string' ? src : URL.createObjectURL(src); img.onload = () => res(img); img.onerror = () => rej(new Error('画像を開けませんでした（形式をご確認ください）')); img.src = url; });
+}
+function scaleCanvas(img, max) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height); return c;
+}
+const canvasBlob = (c, q) => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('画像の書き出しに失敗しました（写真が大きすぎる可能性があります）')), 'image/jpeg', q || 0.95));
+const canvasBlobB64 = async (c, q) => blobToB64(await canvasBlob(c, q));
+function autoOf(img) {
+  const c = scaleCanvas(img, 512), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  const a = L.autoParams(px, c.width, c.height); a.tilt = -L.tilt(px, c.width, c.height); c.width = 0; return a;
+}
+/* 補正・切り抜き・ぼかしをかけたキャンバスを作る（max を指定するとプレビュー用に縮小） */
+function render(img, p, max) {
+  const sw = img.naturalWidth, sh = img.naturalHeight, g = L.geom(sw, sh, p);
+  const k = max ? Math.min(1, max / Math.max(g.W, g.H)) : 1, W = Math.round(g.W * k), H = Math.round(g.H * k);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
+  x.save(); x.translate(W / 2 + g.dx * k, H / 2 + g.dy * k); x.rotate(g.th); x.scale(g.s * k, g.s * k); x.drawImage(img, -sw / 2, -sh / 2); x.restore();
+  const id = x.getImageData(0, 0, W, H);
+  L.apply(id.data, p); L.sharpen(id.data, W, H, (p.sharpen || 0) * (max ? Math.max(0.4, k) : 1));
+  x.putImageData(id, 0, 0);
+  (p.blurs || []).forEach(b => mosaic(x, b.x * W, b.y * H, b.w * W, b.h * H));
+  return c;
+}
+function mosaic(x, bx, by, bw, bh) {
+  bx = Math.max(0, Math.floor(bx)); by = Math.max(0, Math.floor(by)); bw = Math.min(x.canvas.width - bx, Math.ceil(bw)); bh = Math.min(x.canvas.height - by, Math.ceil(bh)); if (bw < 2 || bh < 2) return;
+  const blk = Math.max(6, Math.round(Math.max(bw, bh) / 10)), t = document.createElement('canvas');
+  t.width = Math.max(1, Math.round(bw / blk)); t.height = Math.max(1, Math.round(bh / blk));
+  const tx = t.getContext('2d'); tx.drawImage(x.canvas, bx, by, bw, bh, 0, 0, t.width, t.height);
+  x.save(); x.imageSmoothingEnabled = false; x.drawImage(t, 0, 0, t.width, t.height, bx, by, bw, bh); x.restore();
+}
+async function thumbOf(c) { const t = scaleCanvas(c, 640); const b = await canvasBlobB64(t, 0.82); t.width = 0; return b; }
+
+/* --- 写真 --- */
+function tabPhoto() {
+  const p = S.cur.prop, ph = p.data.photos || [];
+  S.sel = S.sel && S.sel.no === p.no ? S.sel : { no: p.no, ids: new Set(ph.slice(0, 20).map(x => x.e)) };
+  $('#tab').innerHTML = `
+    <div class="card"><b>写真を追加</b><p class="muted">選んだ写真は元の画質のままドライブに保存し、明るさ・ホワイトバランス・傾き・シャープさを自動で補正したものを別に保存します（色相・彩度は変えません）。比率：${S.ratio === 'orig' ? '元のまま' : S.ratio}（右上「…」で変更）</p>
+      <label class="btn full">写真を選ぶ（複数可）<input type="file" id="pAdd" accept="image/*" multiple hidden></label>
+      <div id="pProg"></div></div>
+    ${ph.length ? `<div class="card"><div class="row"><b class="grow">写真 ${ph.length}枚</b><span class="muted">選択 <b id="selN">${S.sel.ids.size}</b>枚</span></div>
+      <div class="row" style="margin:8px 0">
+        <button class="btn small ghost" id="pDet">映り込みを自動チェック</button>
+        <button class="btn small ghost" id="pOrd">AIで並べ替え</button>
+        <button class="btn small ghost" id="pAll">${S.sel.ids.size ? '選択を外す' : '先頭20枚を選択'}</button>
+        <button class="btn small" id="pSave" ${S.sel.ids.size ? '' : 'disabled'}>選択した写真を端末に保存</button></div>
+      <p class="muted">枠付きの1枚目が表紙です（★で表紙にする、◀ ▶で並べ替え）。「編集」で1枚ずつ調整・ぼかしができます。インスタは1投稿20枚までです。</p>
+      <div class="photos">${ph.map((x, i) => `<div class="pt ${i === 0 ? 'cover' : ''}" data-t="${x.t}" style="${S.thumbs[x.t] ? `background-image:url(data:image/jpeg;base64,${S.thumbs[x.t]})` : ''}">
+        <span class="n">${i + 1}</span>${x.l ? `<span class="lb">${esc(x.l)}</span>` : ''}${x.s && x.s.blurs && x.s.blurs.length ? '<span class="lb" style="bottom:22px">ぼかし</span>' : ''}
+        <input type="checkbox" data-sel="${x.e}" ${S.sel.ids.has(x.e) ? 'checked' : ''}>
+        <div class="ops">${i ? `<button data-mv="${i}:-1">◀</button>` : ''}${i < ph.length - 1 ? `<button data-mv="${i}:1">▶</button>` : ''}${i ? `<button data-cv="${i}" title="表紙にする">★</button>` : ''}<button data-ed="${i}">編集</button></div></div>`).join('')}</div></div>` : ''}`;
+  $('#pAdd').onchange = e => addPhotos([...e.target.files]);
+  if (!ph.length) return;
+  const need = ph.map(x => x.t).filter(t => !(t in S.thumbs));
+  for (let i = 0; i < need.length; i += 10) { const part = need.slice(i, i + 10); part.forEach(t => S.thumbs[t] = ''); api('thumbs', { no: p.no, ids: part }).then(r => { Object.assign(S.thumbs, r.thumbs); part.forEach(t => { const el = document.querySelector(`.pt[data-t="${t}"]`); if (el && S.thumbs[t]) el.style.backgroundImage = `url(data:image/jpeg;base64,${S.thumbs[t]})`; }); }).catch(() => {}); }
+  document.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { c.checked ? S.sel.ids.add(c.dataset.sel) : S.sel.ids.delete(c.dataset.sel); if (S.sel.ids.size > 20) toast('インスタは1投稿20枚までです'); $('#selN').textContent = S.sel.ids.size; $('#pSave').disabled = !S.sel.ids.size; });
+  document.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const [i, dlt] = b.dataset.mv.split(':').map(Number); const a = ph.slice(); [a[i], a[i + dlt]] = [a[i + dlt], a[i]]; savePhotos(a); });
+  document.querySelectorAll('[data-cv]').forEach(b => b.onclick = () => { const i = Number(b.dataset.cv), a = ph.slice(); a.unshift(a.splice(i, 1)[0]); savePhotos(a); });
+  document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editor(Number(b.dataset.ed)));
+  $('#pAll').onclick = () => { S.sel.ids = S.sel.ids.size ? new Set() : new Set(ph.slice(0, 20).map(x => x.e)); tabPhoto(); };
+  $('#pOrd').onclick = async e => { const b = e.currentTarget; busy(b, true, '並べ替え中…'); try { const r = await api('order', { no: p.no }); const seen = new Set(), a = []; r.order.forEach(i => { if (ph[i] && !seen.has(i)) { seen.add(i); a.push(Object.assign({}, ph[i], { l: r.labels[i] || ph[i].l })); } }); ph.forEach((x, i) => { if (!seen.has(i)) a.push(Object.assign({}, x, { l: r.labels[i] || x.l })); }); await savePhotos(a); toast('並べ替えました。気になるところは ◀ ▶ で直してください'); } catch (err) { fail(err); busy(b, false); } };
+  $('#pDet').onclick = e => detectAll(e.currentTarget);
+  $('#pSave').onclick = e => saveToDevice(e.currentTarget);
+}
+async function savePhotos(a, quiet) {
+  await api('savePhotos', { no: S.cur.prop.no, photos: a });
+  S.cur.prop.data.photos = a; if (!quiet && S.tab === 'photo') tabPhoto();
+}
+async function addPhotos(files) {
+  if (!files.length) return;
+  const p = S.cur.prop, no = p.no, list = (p.data.photos || []).slice(), box = $('#pProg');
+  const base = list.length; let done = 0, errs = 0;
+  box.innerHTML = `<div class="prog"><i id="pBar"></i></div><p class="muted" id="pMsg">準備中…（この画面を開いたままにしてください）</p>`;
+  $('#pAdd').disabled = true; await wakeLock.on();
+  for (const f of files) {
+    const seq = String(base + done + errs + 1).padStart(3, '0');
+    $('#pMsg').textContent = `${done + errs + 1} / ${files.length} 枚目を処理中…（この画面を開いたままにしてください）`;
+    try {
+      const ext = (f.name.match(/\.\w+$/) || ['.jpg'])[0];
+      const o = await api('upload', { no, kind: 'orig', name: `${no}_${seq}_元${ext}`, mime: f.type || 'image/jpeg', b64: await blobToB64(f) });
+      const img = await loadImage(f);
+      const prm = Object.assign(autoOf(img), { ratio: S.ratio, zoom: 1, posX: 0, posY: 0, blurs: [] });
+      let c = render(img, prm);
+      const eb = await canvasBlobB64(c, 0.95), tb = await thumbOf(c); c.width = 0; c = null; URL.revokeObjectURL(img.src);
+      const e = await api('upload', { no, kind: 'edit', name: `${no}_${seq}.jpg`, mime: 'image/jpeg', b64: eb });
+      const t = await api('upload', { no, kind: 'thumb', name: `${no}_${seq}_s.jpg`, mime: 'image/jpeg', b64: tb });
+      S.thumbs[t.id] = tb;
+      list.push({ o: o.id, e: e.id, t: t.id, n: f.name, l: '', s: prm });
+      done++;
+      if (done % 5 === 0) await savePhotos(list, true);
+    } catch (err) { errs++; console.error(err); toast(f.name + '：' + err.message, 5000); }
+    $('#pBar').style.width = ((done + errs) / files.length * 100) + '%';
+  }
+  wakeLock.off();
+  await savePhotos(list);
+  toast(`${done}枚を追加しました${errs ? `（${errs}枚は失敗）` : ''}`, 4000);
+}
+/* 映り込みチェック → 見つかった写真だけぼかしを入れて保存し直す */
+async function detectAll(btn) {
+  const p = S.cur.prop, ph = (p.data.photos || []).slice(), found = [];
+  busy(btn, true, '確認中…'); await wakeLock.on();
+  try {
+    for (let i = 0; i < ph.length; i += 8) {
+      btn.innerHTML = `<span class="spin"></span> 確認中… ${Math.min(i + 8, ph.length)}/${ph.length}`;
+      const part = ph.slice(i, i + 8);
+      const miss = part.filter(x => !S.thumbs[x.t]).map(x => x.t);
+      if (miss.length) Object.assign(S.thumbs, (await api('thumbs', { no: p.no, ids: miss })).thumbs);
+      const r = await api('detect', { images: part.map(x => S.thumbs[x.t]).filter(Boolean) });
+      r.results.forEach(res => { if (res.boxes && res.boxes.length && part[res.i]) found.push({ idx: i + res.i, boxes: res.boxes }); });
+    }
+    if (!found.length) { toast('ぼかしが必要な映り込みは見つかりませんでした', 4000); return; }
+    for (let k = 0; k < found.length; k++) {
+      const f = found[k], x = ph[f.idx];
+      btn.innerHTML = `<span class="spin"></span> ぼかしを入れています… ${k + 1}/${found.length}`;
+      const pad = 0.02, blurs = (x.s && x.s.blurs || []).concat(f.boxes.map(b => ({ x: Math.max(0, b.x - pad), y: Math.max(0, b.y - pad), w: Math.min(1, b.w + pad * 2), h: Math.min(1, b.h + pad * 2), what: b.what || '' })));
+      const prm = Object.assign({}, x.s || {}, { blurs });
+      await reRender(x, prm);
+      ph[f.idx] = Object.assign({}, x, { s: prm });
+    }
+    await savePhotos(ph);
+    modal(`<h2>${found.length}枚にぼかしを入れました</h2><ul>${found.map(f => `<li>${f.idx + 1}枚目：${esc(f.boxes.map(b => b.what || '映り込み').join('、'))}</li>`).join('')}</ul><p class="muted">AIの判定なので、念のため各写真の「編集」→「ぼかし」で位置を確認してください。見落としがあれば手動で追加できます。</p><button class="btn full" onclick="closeModal()">閉じる</button>`);
+  } catch (err) { fail(err); } finally { wakeLock.off(); busy(btn, false); }
+}
+async function loadOriginal(x) { const r = await api('file', { no: S.cur.prop.no, id: x.o }); return loadImage(b64ToBlob(r.b64, r.mime)); }
+async function reRender(x, prm, img) {
+  img = img || await loadOriginal(x);
+  let c = render(img, prm);
+  const eb = await canvasBlobB64(c, 0.95), tb = await thumbOf(c); c.width = 0; c = null;
+  await api('upload', { no: S.cur.prop.no, name: `${S.cur.prop.no}_${(x.n || 'photo').replace(/\.\w+$/, '')}.jpg`, mime: 'image/jpeg', b64: eb, replaceId: x.e });
+  await api('upload', { no: S.cur.prop.no, name: `${S.cur.prop.no}_s.jpg`, mime: 'image/jpeg', b64: tb, replaceId: x.t });
+  S.thumbs[x.t] = tb;
+}
+/* 選んだ写真を端末に保存（共有メニューから「画像を保存」） */
+async function saveToDevice(btn) {
+  const p = S.cur.prop, ph = (p.data.photos || []).filter(x => S.sel.ids.has(x.e)), files = [];
+  busy(btn, true, '準備中…');
+  try {
+    for (let i = 0; i < ph.length; i++) { btn.innerHTML = `<span class="spin"></span> 準備中… ${i + 1}/${ph.length}`; const r = await api('file', { no: p.no, id: ph[i].e }); files.push(new File([b64ToBlob(r.b64, 'image/jpeg')], `${p.no}_${String(i + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' })); }
+    const canShare = navigator.canShare && navigator.canShare({ files });
+    modal(`<h2>${files.length}枚の準備ができました</h2>
+      ${canShare ? '<p class="muted">下のボタンを押して、共有メニューの「画像を保存」を選ぶと、写真アプリに保存されます（並び順どおり）。</p><button class="btn full" id="shareGo">写真アプリに保存</button>' : '<p class="muted">この端末では一括保存が使えないため、1枚ずつ保存してください。</p>'}
+      <div id="dl" style="margin-top:10px">${files.map((f, i) => `<a class="btn small ghost" style="margin:3px" download="${f.name}" href="${URL.createObjectURL(f)}">${i + 1}</a>`).join('')}</div>
+      <p><button class="btn ghost full" onclick="closeModal()">閉じる</button></p>`);
+    if (canShare) $('#shareGo').onclick = () => navigator.share({ files }).catch(e => { if (e.name !== 'AbortError') toast('保存できませんでした：' + e.message); });
+  } catch (err) { fail(err); } finally { busy(btn, false); }
+}
+
+/* --- 1枚ずつの編集 --- */
+const SL = [['exposure', '明るさ', -100, 100, 1], ['shadows', 'シャドウ', 0, 100, 1], ['highlights', 'ハイライト', -100, 0, 1], ['contrast', 'コントラスト', -50, 50, 1], ['warmth', '色温度', -50, 50, 1], ['sharpen', 'シャープ', 0, 100, 1], ['tilt', '傾き', -10, 10, 0.1], ['zoom', '拡大', 1, 1.6, 0.01], ['posX', '左右の位置', -1, 1, 0.01], ['posY', '上下の位置', -1, 1, 0.01]];
+async function editor(idx) {
+  const ph = S.cur.prop.data.photos, x = ph[idx];
+  modal(`<div class="center" style="min-height:40vh"><span><span class="spin"></span> 元の写真を読み込み中…</span></div>`);
+  let img; try { img = await loadOriginal(x); } catch (err) { closeModal(); return fail(err); }
+  const p = Object.assign({ ratio: S.ratio, zoom: 1, posX: 0, posY: 0, blurs: [] }, x.s || autoOf(img));
+  p.blurs = (p.blurs || []).slice();
+  let mode = 'adj', drag = null, preview = null;
+  modal(`<div class="row"><b class="grow">${idx + 1}枚目を編集</b><button class="btn small ghost" onclick="closeModal()">閉じる</button></div>
+    <div class="row" style="margin:8px 0"><button class="btn small" id="mAdj">調整</button><button class="btn small ghost" id="mBlur">ぼかし</button></div>
+    <div class="ed"><div><canvas id="eC"></canvas><p class="muted" id="eHint"></p></div><div id="ePanel"></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost" id="eAuto">自動補正に戻す</button><button class="btn grow" id="eSave">保存</button></div>`);
+  const cv = $('#eC'), cx = cv.getContext('2d');
+  const draw = () => { preview = render(img, Object.assign({}, p, { blurs: [] }), 1100); cv.width = preview.width; cv.height = preview.height; paint(); };
+  const paint = () => {
+    cx.drawImage(preview, 0, 0);
+    if (mode === 'blur') { cx.lineWidth = 3; p.blurs.forEach((b, i) => { cx.fillStyle = 'rgba(255,80,60,.35)'; cx.strokeStyle = '#ff503c'; cx.fillRect(b.x * cv.width, b.y * cv.height, b.w * cv.width, b.h * cv.height); cx.strokeRect(b.x * cv.width, b.y * cv.height, b.w * cv.width, b.h * cv.height); cx.fillStyle = '#fff'; cx.font = 'bold 22px sans-serif'; cx.fillText(i + 1, b.x * cv.width + 6, b.y * cv.height + 24); }); }
+    else (p.blurs || []).forEach(b => mosaic(cx, b.x * cv.width, b.y * cv.height, b.w * cv.width, b.h * cv.height));
+  };
+  let tm; const redraw = () => { clearTimeout(tm); tm = setTimeout(draw, 60); };
+  const panel = () => {
+    $('#mAdj').className = 'btn small' + (mode === 'adj' ? '' : ' ghost'); $('#mBlur').className = 'btn small' + (mode === 'blur' ? '' : ' ghost');
+    $('#eHint').textContent = mode === 'blur' ? '写真の上を指でなぞって、ぼかす範囲を囲んでください。' : '';
+    $('#ePanel').innerHTML = mode === 'adj'
+      ? `<label class="f"><span>縦横比</span><select id="eR">${['3:4', '4:5', '1:1', '9:16', '4:3', 'orig'].map(r => `<option value="${r}" ${p.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>` +
+        SL.map(([k, l, a, b, s]) => `<div class="sl"><span>${l}</span><input type="range" min="${a}" max="${b}" step="${s}" value="${p[k] == null ? (k === 'zoom' ? 1 : 0) : p[k]}" data-p="${k}"><span data-v="${k}">${p[k] == null ? '' : Math.round(p[k] * 100) / 100}</span></div>`).join('') +
+        '<p class="muted">色相・彩度は変えません。比率や位置を変えたときは、ぼかしの位置も確認してください。</p>'
+      : `<p class="muted">ぼかし ${p.blurs.length}か所</p>${p.blurs.map((b, i) => `<div class="row" style="margin:4px 0"><span class="grow">${i + 1}. ${esc(b.what || '手動')}</span><button class="btn small ghost" data-rm="${i}">削除</button></div>`).join('')}`;
+    document.querySelectorAll('[data-p]').forEach(r => r.oninput = () => { p[r.dataset.p] = Number(r.value); document.querySelector(`[data-v="${r.dataset.p}"]`).textContent = r.value; redraw(); });
+    if ($('#eR')) $('#eR').onchange = e => { p.ratio = e.target.value; draw(); };
+    document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { p.blurs.splice(Number(b.dataset.rm), 1); panel(); paint(); });
+  };
+  const pos = e => { const r = cv.getBoundingClientRect(); return { x: L.clamp((e.clientX - r.left) / r.width, 0, 1), y: L.clamp((e.clientY - r.top) / r.height, 0, 1) }; };
+  cv.onpointerdown = e => { if (mode !== 'blur') return; drag = pos(e); cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => { if (!drag) return; const q = pos(e); paint(); cx.strokeStyle = '#ff503c'; cx.lineWidth = 3; cx.strokeRect(Math.min(drag.x, q.x) * cv.width, Math.min(drag.y, q.y) * cv.height, Math.abs(q.x - drag.x) * cv.width, Math.abs(q.y - drag.y) * cv.height); };
+  cv.onpointerup = e => { if (!drag) return; const q = pos(e), b = { x: Math.min(drag.x, q.x), y: Math.min(drag.y, q.y), w: Math.abs(q.x - drag.x), h: Math.abs(q.y - drag.y), what: '手動' }; drag = null; if (b.w > 0.01 && b.h > 0.01) p.blurs.push(b); panel(); paint(); };
+  $('#mAdj').onclick = () => { mode = 'adj'; panel(); paint(); };
+  $('#mBlur').onclick = () => { mode = 'blur'; panel(); paint(); };
+  $('#eAuto').onclick = () => { Object.assign(p, autoOf(img), { zoom: 1, posX: 0, posY: 0 }); panel(); draw(); };
+  $('#eSave').onclick = async e => {
+    const b = e.currentTarget; busy(b, true, '元の画質で書き出し中…');
+    try { await reRender(x, p, img); const a = ph.slice(); a[idx] = Object.assign({}, x, { s: p }); await savePhotos(a, true); closeModal(); tabPhoto(); toast('保存しました（前の版はドライブの版履歴に残っています）'); }
+    catch (err) { fail(err); busy(b, false); }
+  };
+  panel(); draw();
+}
+
+window.addEventListener('hashchange', () => { const h = location.hash.match(/^#(\d{4})(?:\/(\w+))?/); if (h && (!S.cur || S.cur.prop.no !== h[1])) openProp(h[1], h[2]); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+boot();
+</script>
+</body>
+</html>
