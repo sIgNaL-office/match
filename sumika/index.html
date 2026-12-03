@@ -329,7 +329,7 @@ L.tilt = (px, w, h) => {
 /* 出力サイズと切り抜き位置。iPhoneのブラウザの上限（約1,670万画素）を超えないようにする */
 L.MAXPX = 16000000;
 L.geom = (sw, sh, p) => {
-  const R = { '3:4': 3 / 4, '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16, '4:3': 4 / 3, 'orig': sw / sh }[p.ratio || '3:4'] || 3 / 4;
+  const R = { '3:4': 3 / 4, '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16, '4:3': 4 / 3, '16:9': 16 / 9, 'orig': sw / sh }[p.ratio || '3:4'] || 3 / 4;
   let W, H; if (sw / sh > R) { H = sh; W = Math.round(sh * R); } else { W = sw; H = Math.round(sw / R); }
   const k = Math.min(1, Math.sqrt(L.MAXPX / (W * H))); W = Math.round(W * k); H = Math.round(H * k);
   const th = (p.tilt || 0) * Math.PI / 180, cs = Math.abs(Math.cos(th)), sn = Math.abs(Math.sin(th));
@@ -337,6 +337,16 @@ L.geom = (sw, sh, p) => {
   const s = cover * (p.zoom || 1);
   const slackX = Math.max(0, sw * s - (W * cs + H * sn)) / 2, slackY = Math.max(0, sh * s - (W * sn + H * cs)) / 2;
   return { W, H, s, th, dx: (p.posX || 0) * slackX, dy: (p.posY || 0) * slackY };
+};
+/* 比率を変えたとき、ぼかし枠（出力画像に対する割合）を新しい切り抜きに合わせて移す */
+L.mapBox = (sw, sh, pOld, pNew, b) => {
+  const g1 = L.geom(sw, sh, pOld), g2 = L.geom(sw, sh, pNew);
+  const toSrc = (ox, oy) => { const x = ox - g1.W / 2 - g1.dx, y = oy - g1.H / 2 - g1.dy, c = Math.cos(-g1.th), s = Math.sin(-g1.th); return [(x * c - y * s) / g1.s, (x * s + y * c) / g1.s]; };
+  const toOut = (sx, sy) => { const c = Math.cos(g2.th), s = Math.sin(g2.th), x = sx * g2.s, y = sy * g2.s; return [x * c - y * s + g2.W / 2 + g2.dx, x * s + y * c + g2.H / 2 + g2.dy]; };
+  const pts = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([u, v]) => toOut(...toSrc(u * g1.W, v * g1.H)));
+  const xs = pts.map(q => q[0] / g2.W), ys = pts.map(q => q[1] / g2.H);
+  const x0 = L.clamp(Math.min(...xs), 0, 1), y0 = L.clamp(Math.min(...ys), 0, 1), x1 = L.clamp(Math.max(...xs), 0, 1), y1 = L.clamp(Math.max(...ys), 0, 1);
+  return (x1 - x0 < 0.002 || y1 - y0 < 0.002) ? null : Object.assign({}, b, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
 };
 if (typeof module !== 'undefined') module.exports = L;
 
@@ -398,7 +408,7 @@ function menu() {
   modal(`<h2>${esc(S.me.name)}${S.me.admin ? '（管理者）' : ''}</h2><p class="muted">${esc(S.me.email)}</p>
     ${S.sheetUrl ? `<p><a class="btn ghost full" href="${esc(S.sheetUrl)}" target="_blank">管理用スプレッドシート（利用者・設定）</a></p>` : ''}
     ${S.rootUrl ? `<p><a class="btn ghost full" href="${esc(S.rootUrl)}" target="_blank">写真の保存フォルダ（Googleドライブ）</a></p>` : ''}
-    <label class="f"><span>写真の縦横比（新しく追加する写真）</span><select id="mRatio">${['3:4', '4:5', '1:1', '9:16', '4:3', 'orig'].map(r => `<option value="${r}" ${S.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>
+    <label class="f"><span>写真の縦横比（新しく追加する写真）</span><select id="mRatio">${['3:4', '4:5', '1:1', '9:16', '4:3', '16:9', 'orig'].map(r => `<option value="${r}" ${S.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>
     <p><button class="btn ghost full" onclick="ls.set('sm_ratio',$('#mRatio').value);S.ratio=$('#mRatio').value;closeModal();toast('保存しました')">比率を保存</button></p>
     <p><button class="btn ghost full" onclick="closeModal();showLogin()">ログアウト</button></p><p><button class="btn full" onclick="closeModal()">閉じる</button></p>`);
 }
@@ -813,6 +823,7 @@ function tabPhoto() {
         <button class="btn small ghost" id="pDet">映り込みを自動チェック</button>
         <button class="btn small ghost" id="pOrd">AIで並べ替え</button>
         <button class="btn small ghost" id="pAll">${S.sel.ids.size ? '選択を外す' : '先頭20枚を選択'}</button>
+        <select id="pRatio" style="width:auto;padding:6px 8px;font-size:14px">${[['', '比率：そのまま'], ['4:3', '4:3（横）'], ['16:9', '16:9（横）'], ['3:4', '3:4（縦）'], ['9:16', '9:16（縦）']].map(([v, l]) => `<option value="${v}" ${S.dlRatio === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="btn small" id="pSave" ${S.sel.ids.size ? '' : 'disabled'}>選択した写真を端末に保存</button></div>
       <p class="muted">枠付きの1枚目が表紙です（★で表紙にする、◀ ▶で並べ替え）。「編集」で1枚ずつ調整・ぼかしができます。インスタは1投稿20枚までです。</p>
       <div class="photos">${ph.map((x, i) => `<div class="pt ${i === 0 ? 'cover' : ''}" data-t="${x.t}" style="${S.thumbs[x.t] ? `background-image:url(data:image/jpeg;base64,${S.thumbs[x.t]})` : ''}">
@@ -830,6 +841,7 @@ function tabPhoto() {
   $('#pAll').onclick = () => { S.sel.ids = S.sel.ids.size ? new Set() : new Set(ph.slice(0, 20).map(x => x.e)); tabPhoto(); };
   $('#pOrd').onclick = async e => { const b = e.currentTarget; busy(b, true, '並べ替え中…'); try { const r = await api('order', { no: p.no }); const seen = new Set(), a = []; r.order.forEach(i => { if (ph[i] && !seen.has(i)) { seen.add(i); a.push(Object.assign({}, ph[i], { l: r.labels[i] || ph[i].l })); } }); ph.forEach((x, i) => { if (!seen.has(i)) a.push(Object.assign({}, x, { l: r.labels[i] || x.l })); }); await savePhotos(a); toast('並べ替えました。気になるところは ◀ ▶ で直してください'); } catch (err) { fail(err); busy(b, false); } };
   $('#pDet').onclick = e => detectAll(e.currentTarget);
+  $('#pRatio').onchange = e => { S.dlRatio = e.target.value; };
   $('#pSave').onclick = e => saveToDevice(e.currentTarget);
 }
 async function savePhotos(a, quiet) {
@@ -905,14 +917,27 @@ async function saveToDevice(btn) {
   const p = S.cur.prop, ph = (p.data.photos || []).filter(x => S.sel.ids.has(x.e)), files = [];
   busy(btn, true, '準備中…');
   try {
-    for (let i = 0; i < ph.length; i++) { btn.innerHTML = `<span class="spin"></span> 準備中… ${i + 1}/${ph.length}`; const r = await api('file', { no: p.no, id: ph[i].e }); files.push(new File([b64ToBlob(r.b64, 'image/jpeg')], `${p.no}_${String(i + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' })); }
+    const ratio = S.dlRatio || '';
+    if (ratio) await wakeLock.on();
+    for (let i = 0; i < ph.length; i++) {
+      btn.innerHTML = `<span class="spin"></span> 準備中… ${i + 1}/${ph.length}`;
+      const name = `${p.no}_${String(i + 1).padStart(2, '0')}${ratio ? '_' + ratio.replace(':', 'x') : ''}.jpg`;
+      if (ratio) { // 元の写真から指定の比率で書き出し直す（補正・ぼかしはそのまま）
+        const x = ph[i], img = await loadOriginal(x), old = Object.assign({ ratio: S.ratio, zoom: 1, posX: 0, posY: 0, blurs: [] }, x.s || autoOf(img));
+        const prm = Object.assign({}, old, { ratio, zoom: 1, posX: 0, posY: 0 });
+        prm.blurs = (old.blurs || []).map(b => L.mapBox(img.naturalWidth, img.naturalHeight, old, prm, b)).filter(Boolean);
+        let c = render(img, prm); const blob = await canvasBlob(c, JPGQ); c.width = 0; c = null; URL.revokeObjectURL(img.src);
+        files.push(new File([blob], name, { type: 'image/jpeg' })); continue;
+      }
+      const r = await api('file', { no: p.no, id: ph[i].e }); files.push(new File([b64ToBlob(r.b64, 'image/jpeg')], `${p.no}_${String(i + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' })); }
     const canShare = navigator.canShare && navigator.canShare({ files });
     modal(`<h2>${files.length}枚の準備ができました</h2>
       ${canShare ? '<p class="muted">下のボタンを押して、共有メニューの「画像を保存」を選ぶと、写真アプリに保存されます（並び順どおり）。</p><button class="btn full" id="shareGo">写真アプリに保存</button>' : '<p class="muted">この端末では一括保存が使えないため、1枚ずつ保存してください。</p>'}
       <div id="dl" style="margin-top:10px">${files.map((f, i) => `<a class="btn small ghost" style="margin:3px" download="${f.name}" href="${URL.createObjectURL(f)}">${i + 1}</a>`).join('')}</div>
+      ${ratio ? `<p class="muted">比率 ${ratio} で元の写真から書き出しました（補正・ぼかしはそのまま。位置は中央合わせです）。ドライブの写真は変わりません。</p>` : ''}
       <p><button class="btn ghost full" onclick="closeModal()">閉じる</button></p>`);
     if (canShare) $('#shareGo').onclick = () => navigator.share({ files }).catch(e => { if (e.name !== 'AbortError') toast('保存できませんでした：' + e.message); });
-  } catch (err) { fail(err); } finally { busy(btn, false); }
+  } catch (err) { fail(err); } finally { wakeLock.off(); busy(btn, false); }
 }
 
 /* --- 1枚ずつの編集 --- */
@@ -940,7 +965,7 @@ async function editor(idx) {
     $('#mAdj').className = 'btn small' + (mode === 'adj' ? '' : ' ghost'); $('#mBlur').className = 'btn small' + (mode === 'blur' ? '' : ' ghost');
     $('#eHint').textContent = mode === 'blur' ? '写真の上を指でなぞって、ぼかす範囲を囲んでください。' : '';
     $('#ePanel').innerHTML = mode === 'adj'
-      ? `<label class="f"><span>縦横比</span><select id="eR">${['3:4', '4:5', '1:1', '9:16', '4:3', 'orig'].map(r => `<option value="${r}" ${p.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>` +
+      ? `<label class="f"><span>縦横比</span><select id="eR">${['3:4', '4:5', '1:1', '9:16', '4:3', '16:9', 'orig'].map(r => `<option value="${r}" ${p.ratio === r ? 'selected' : ''}>${r === 'orig' ? '元のまま' : r}</option>`).join('')}</select></label>` +
         SL.map(([k, l, a, b, s]) => `<div class="sl"><span>${l}</span><input type="range" min="${a}" max="${b}" step="${s}" value="${p[k] == null ? (k === 'zoom' ? 1 : 0) : p[k]}" data-p="${k}"><span data-v="${k}">${p[k] == null ? '' : Math.round(p[k] * 100) / 100}</span></div>`).join('') +
         '<p class="muted">色相・彩度は変えません。比率や位置を変えたときは、ぼかしの位置も確認してください。</p>'
       : `<p class="muted">ぼかし ${p.blurs.length}か所</p>${p.blurs.map((b, i) => `<div class="row" style="margin:4px 0"><span class="grow">${i + 1}. ${esc(b.what || '手動')}</span><button class="btn small ghost" data-rm="${i}">削除</button></div>`).join('')}`;
