@@ -376,6 +376,11 @@ const pad4 = n => ('0000' + Number(n)).slice(-4);
 const plabel = p => '【' + p.no + '】' + (p.name || '（物件名未入力）') + (p.room ? String(p.room).replace(/号室$/, '') + '号室' : '');
 const pmatch = (p, q) => { q = String(q || '').trim(); if (!q) return false; const n = q.replace(/[【】]/g, ''); return (/^\d{1,4}$/.test(n) && p.no.endsWith(n.padStart(Math.min(4, n.length), '0'))) || plabel(p).includes(n) || String(p.station || '').includes(n) || String(p.ward || '').includes(n); };
 const JPGQ = 0.96;
+/* SNS投稿状況 */
+const SNS = [['ig', 'インスタ'], ['th', 'スレッズ']];
+const postedOf = p => (p.data && p.data.posted) || p.posted || {};
+const unposted = p => p.status !== '終了' && SNS.some(([k]) => !postedOf(p)[k]);
+const postChips = p => { const ps = postedOf(p); return SNS.map(([k, l]) => `<span class="chip ${ps[k] ? 'ok' : 'warn'}">${l}${ps[k] ? '投稿済' : '未投稿'}</span>`).join(''); };
 const wakeLock = { l: null, async on() { try { this.l = await navigator.wakeLock.request('screen'); } catch (e) {} }, off() { try { this.l && this.l.release(); } catch (e) {} this.l = null; } };
 
 /* ===== ログイン ===== */
@@ -443,12 +448,12 @@ function renderList() {
   const a = alerts();
   const F = { active: ['募集中', '申込あり', '準備中'], '募集中': ['募集中'], '申込あり': ['申込あり'], '準備中': ['準備中'], '終了': ['終了'], all: null };
   const q = (S.q || '').trim();
-  let list = S.list.filter(p => !F[S.filter] || F[S.filter].includes(p.status));
+  let list = S.filter === 'unposted' ? S.list.filter(unposted) : S.list.filter(p => !F[S.filter] || F[S.filter].includes(p.status));
   if (q) list = S.list.filter(p => pmatch(p, q));
   $('#app').innerHTML = `
     <div class="row" style="margin-top:4px"><input id="q" class="grow" inputmode="search" placeholder="物件番号（例：0089）・物件名・駅で探す" value="${esc(q)}"><button class="btn" id="qGo">開く</button></div>
     ${q ? `<div class="card" style="padding:6px 10px">${list.slice(0, 10).map(p => `<a href="#${p.no}" onclick="openProp('${p.no}');return false" style="display:block;padding:8px 2px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;font-weight:600">${esc(plabel(p))}</a>`).join('') || '<p class="muted">該当する物件はありません</p>'}</div>` : alertHtml(a)}
-    <div class="filters">${[['active', '掲載中'], ['募集中', '募集中'], ['申込あり', '申込あり'], ['準備中', '準備中'], ['終了', '終了'], ['all', 'すべて']].map(([k, l]) => `<button class="${S.filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div class="filters">${[['active', '掲載中'], ['unposted', 'SNS未投稿'], ['募集中', '募集中'], ['申込あり', '申込あり'], ['準備中', '準備中'], ['終了', '終了'], ['all', 'すべて']].map(([k, l]) => `<button class="${S.filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
     <div class="list">${list.map(card).join('') || '<p class="muted">該当する物件はありません。</p>'}</div>`;
   $('#q').oninput = e => { S.q = e.target.value; clearTimeout(renderList.t); renderList.t = setTimeout(() => { const pos = e.target.selectionStart; renderList(); const qq = $('#q'); qq.focus(); qq.setSelectionRange(pos, pos); }, 350); };
   const openQ = () => { const v = $('#q').value.trim(); if (/^\d{1,4}$/.test(v)) openProp(pad4(v)); else if (list[0]) openProp(list[0].no); };
@@ -469,6 +474,7 @@ function card(p) {
     <div class="nm">${esc(p.name || '（物件名未入力）')}${p.room ? ' ' + esc(p.room) : ''}</div>
     <div class="muted">${esc(p.ward)} ${p.station ? esc(p.station) + '駅' + (p.walk ? ' 徒歩' + p.walk + '分' : '') : ''}</div>
     <div class="muted">${p.rent ? L.yen(p.rent) : ''} ${esc(p.madori)} ${p.area ? p.area + '㎡' : ''}</div>
+    <div class="row" style="gap:4px;margin:2px 0">${postChips(p)}</div>
     <div class="muted" style="${late ? 'color:var(--warn);font-weight:600' : ''}">${p.checked ? '確認：' + d + '日前' : '確認：まだ'}${p.endPending ? ' ／ <span style="color:var(--ng);font-weight:600">終了コメント未追記</span>' : ''}</div></div></a>`;
 }
 
@@ -596,7 +602,7 @@ const TABS = [['gaiyo', '概要'], ['photo', '写真'], ['text', '投稿文'], [
 function renderDetail() {
   const p = S.cur.prop, d = p.data;
   $('#app').innerHTML = `
-    <div class="row" style="margin-top:4px"><span class="no" style="font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:18px">${p.no}</span><span class="chip ${esc(p.status)}">${esc(p.status)}</span><span class="chip ${p.adOK === '可' ? 'ok' : p.adOK === '不可' ? 'ng' : 'warn'}">広告${esc(p.adOK)}</span></div>
+    <div class="row" style="margin-top:4px"><span class="no" style="font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:18px">${p.no}</span><span class="chip ${esc(p.status)}">${esc(p.status)}</span><span class="chip ${p.adOK === '可' ? 'ok' : p.adOK === '不可' ? 'ng' : 'warn'}">広告${esc(p.adOK)}</span>${postChips(p)}</div>
     <h1 style="margin-top:2px">${esc(plabel(p))}</h1>
     <div class="muted">${esc(d.address || '')}</div>
     <div class="tabs">${TABS.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
@@ -693,12 +699,14 @@ function tabText() {
   const ok = p.adOK === '可';
   $('#tab').innerHTML = `
     ${p.status === '終了' ? endPanel() : ''}
+    ${postPanel()}
     ${!ok ? '<div class="alert ng">広告掲載の可否が「可」になっていません。元付に確認して、概要タブで「可」にしてから作成してください。</div>' : ''}
     <div class="card"><b>AIで投稿文を作る</b><p class="muted">物件情報と写真（先頭10枚）をもとに、これまでの投稿の書き方に合わせて作ります。条件の部分は登録内容から自動で入ります。</p>
       <label class="f"><span>推したいポイント・入れたい話（任意）</span><input id="tHint" placeholder="例：猫足バスタブを主役に。六義園が近い"></label>
       <button class="btn full" id="tGen" ${ok ? '' : 'disabled'}>${t ? '作り直す' : '投稿文を作る'}</button></div>
     ${t ? ['th1:スレッズ①（写真と一緒に投稿）', 'th2:スレッズ②（コメント欄に詳細）', 'ig:インスタ', 'line:LINE問い合わせ時の紹介文'].map(x => { const [k, l] = x.split(':'); return `<div class="card copybox"><div class="row"><b class="grow">${l}</b><button class="btn small" data-c="${k}">コピー</button></div><textarea data-tx="${k}" rows="${k === 'ig' ? 18 : k === 'th1' ? 5 : 10}">${esc(t[k])}</textarea></div>`; }).join('') +
       `<button class="btn ghost full" id="tSave">編集した内容を保存</button><p class="muted">条件（賃料・敷礼など）を概要タブで直したときは、「条件だけ入れ直す」で本文はそのまま条件部分を更新できます。</p><button class="btn ghost full" id="tRe">条件だけ入れ直す</button>` : ''}`;
+  wirePost();
   $('#tGen').onclick = async e => {
     const b = e.currentTarget; busy(b, true, '作成中…（30秒〜1分）');
     try {
@@ -711,6 +719,21 @@ function tabText() {
   $('#tSave').onclick = async e => { const b = e.currentTarget, nt = Object.assign({}, t); document.querySelectorAll('[data-tx]').forEach(x => nt[x.dataset.tx] = x.value); busy(b, true, '保存中…'); try { await saveData({ texts: nt }); toast('保存しました'); } catch (err) { fail(err); } finally { busy(b, false); } };
   $('#tRe').onclick = async e => { const b = e.currentTarget; if (!t.ai) return toast('元のAI文章がないため作り直してください'); busy(b, true, '更新中…'); try { await saveData({ texts: Object.assign(compose(t.ai), { ai: t.ai }) }); toast('条件を入れ直しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); } };
   wireEnd();
+}
+function postPanel() {
+  const ps = postedOf(S.cur.prop);
+  return `<div class="card"><b>SNSへの投稿</b><p class="muted">投稿したらボタンを押してください。間違えたときは「未投稿に戻す」で戻せます。</p>
+    ${SNS.map(([k, l]) => `<div class="row" style="margin:6px 0"><span class="grow"><b>${l}</b>　${ps[k] ? `<span class="chip ok">投稿済</span> <span class="muted">${fmtDate(ps[k]).slice(0, 10)}</span>` : '<span class="chip warn">未投稿</span>'}</span>
+      <button class="btn small ${ps[k] ? 'ghost' : ''}" data-post="${k}">${ps[k] ? '未投稿に戻す' : '投稿済みにする'}</button></div>`).join('')}</div>`;
+}
+function wirePost() {
+  document.querySelectorAll('[data-post]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.post, ps = Object.assign({}, postedOf(S.cur.prop)), l = SNS.find(x => x[0] === k)[1];
+    if (ps[k] && !confirm(l + 'を「未投稿」に戻しますか？')) return;
+    ps[k] = ps[k] ? null : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+    busy(b, true, '');
+    try { await saveData({ posted: ps }); toast(l + 'を' + (ps[k] ? '投稿済み' : '未投稿') + 'にしました'); renderDetail(); } catch (err) { fail(err); busy(b, false); }
+  });
 }
 function compose(ai) {
   const p = S.cur.prop, d = p.data, tn = d.tanto || p.tanto;
