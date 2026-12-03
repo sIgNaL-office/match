@@ -620,6 +620,7 @@ function renderDetail() {
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + p.no + (S.tab !== 'gaiyo' ? '/' + S.tab : '')); renderDetail(); });
   ({ gaiyo: tabGaiyo, photo: tabPhoto, text: tabText, cost: tabCost, kakunin: tabKakunin })[S.tab]();
 }
+function syncList(prop) { const i = S.list.findIndex(x => x.no === prop.no); if (i >= 0) S.list[i] = Object.assign(S.list[i], prop); }
 function saveData(data, extra) { return api('save', Object.assign({ no: S.cur.prop.no, data }, extra || {})).then(r => { S.cur.prop = r.prop; S.cur.hist = r.hist; const i = S.list.findIndex(x => x.no === r.prop.no); if (i >= 0) S.list[i] = Object.assign(S.list[i], r.prop); return r; }); }
 
 /* --- 概要 --- */
@@ -683,7 +684,7 @@ function tabKakunin() {
     const s = b.dataset.st;
     if (s === '終了' && p.status !== '終了' && !confirm('募集を「終了」にします。インスタ・スレッズのコメント欄に、募集終了の追記が必要になります。よろしいですか？')) return;
     busy(b, true, '');
-    try { const r = await api('setStatus', { no: p.no, status: s, memo: $('#kMemo').value.trim() }); S.cur = r; await refreshList(); toast('「' + s + '」で記録しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); }
+    try { const r = await api('setStatus', { no: p.no, status: s, memo: $('#kMemo').value.trim() }); S.cur = r; syncList(r.prop); toast('「' + s + '」で記録しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); }
   });
   if ($('#nkShow')) $('#nkShow').onclick = async e => { busy(e.currentTarget, true, ''); try { const r = await api('naiken', { no: p.no }); $('#nk').innerHTML = ''; $('#nkT').hidden = false; $('#nkT').value = r.naiken; $('#nkSave').hidden = false; } catch (err) { fail(err); } };
   $('#nkSave').onclick = async e => { const b = e.currentTarget; busy(b, true, '保存中…'); try { await saveData({}, { naiken: $('#nkT').value.trim() }); toast('保存しました'); } catch (err) { fail(err); } finally { busy(b, false); } };
@@ -700,7 +701,7 @@ function endPanel() {
     <label class="row"><input type="checkbox" style="width:auto" data-end="th" ${e.th ? 'checked' : ''}> スレッズに追記した</label></div>`;
 }
 function wireEnd() {
-  document.querySelectorAll('[data-end]').forEach(c => c.onchange = async () => { try { const r = await api('endDone', { no: S.cur.prop.no, sns: c.dataset.end, val: c.checked }); S.cur = r; await refreshList(); toast('記録しました'); } catch (err) { fail(err); c.checked = !c.checked; } });
+  document.querySelectorAll('[data-end]').forEach(c => c.onchange = async () => { try { const r = await api('endDone', { no: S.cur.prop.no, sns: c.dataset.end, val: c.checked }); S.cur = r; syncList(r.prop); toast('記録しました'); } catch (err) { fail(err); c.checked = !c.checked; } });
 }
 
 /* --- 投稿文 --- */
@@ -851,30 +852,33 @@ async function savePhotos(a, quiet) {
 async function addPhotos(files) {
   if (!files.length) return;
   const p = S.cur.prop, no = p.no, list = (p.data.photos || []).slice(), box = $('#pProg');
-  const base = list.length; let done = 0, errs = 0;
+  const base = list.length, slots = new Array(files.length).fill(null); let done = 0, errs = 0, saving = Promise.resolve();
   box.innerHTML = `<div class="prog"><i id="pBar"></i></div><p class="muted" id="pMsg">準備中…（この画面を開いたままにしてください）</p>`;
   $('#pAdd').disabled = true; await wakeLock.on();
-  for (const f of files) {
-    const seq = String(base + done + errs + 1).padStart(3, '0');
-    $('#pMsg').textContent = `${done + errs + 1} / ${files.length} 枚目を処理中…（この画面を開いたままにしてください）`;
+  const prog = () => { $('#pBar').style.width = ((done + errs) / files.length * 100) + '%'; $('#pMsg').textContent = `${done + errs} / ${files.length} 枚完了…（この画面を開いたままにしてください）`; };
+  const current = () => list.concat(slots.filter(Boolean));
+  const inflight = new Set();
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i], seq = String(base + i + 1).padStart(3, '0');
     try {
+      // 補正はスマホの中で1枚ずつ。アップロードは裏で同時に進めて、次の写真の補正に移る
       const ext = (f.name.match(/\.\w+$/) || ['.jpg'])[0];
-      const o = await api('upload', { no, kind: 'orig', name: `${no}_${seq}_元${ext}`, mime: f.type || 'image/jpeg', b64: await blobToB64(f) });
+      const oP = blobToB64(f).then(b64 => api('upload', { no, kind: 'orig', name: `${no}_${seq}_元${ext}`, mime: f.type || 'image/jpeg', b64 }));
       const img = await loadImage(f);
       const prm = Object.assign(autoOf(img), { ratio: S.ratio, zoom: 1, posX: 0, posY: 0, blurs: [] });
       let c = render(img, prm);
       const eb = await canvasBlobB64(c, JPGQ), tb = await thumbOf(c); c.width = 0; c = null; URL.revokeObjectURL(img.src);
-      const e = await api('upload', { no, kind: 'edit', name: `${no}_${seq}.jpg`, mime: 'image/jpeg', b64: eb });
-      const t = await api('upload', { no, kind: 'thumb', name: `${no}_${seq}_s.jpg`, mime: 'image/jpeg', b64: tb });
-      S.thumbs[t.id] = tb;
-      list.push({ o: o.id, e: e.id, t: t.id, n: f.name, l: '', s: prm });
-      done++;
-      if (done % 5 === 0) await savePhotos(list, true);
-    } catch (err) { errs++; console.error(err); toast(f.name + '：' + err.message, 5000); }
-    $('#pBar').style.width = ((done + errs) / files.length * 100) + '%';
+      const task = Promise.all([oP, api('upload', { no, kind: 'edit', name: `${no}_${seq}.jpg`, mime: 'image/jpeg', b64: eb }), api('upload', { no, kind: 'thumb', name: `${no}_${seq}_s.jpg`, mime: 'image/jpeg', b64: tb })])
+        .then(([o, e, t]) => { S.thumbs[t.id] = tb; slots[i] = { o: o.id, e: e.id, t: t.id, n: f.name, l: '', s: prm }; done++; if (done % 5 === 0) saving = saving.then(() => savePhotos(current(), true)).catch(() => {}); })
+        .catch(err => { errs++; console.error(err); toast(f.name + '：' + err.message, 5000); })
+        .finally(() => { inflight.delete(task); prog(); });
+      inflight.add(task);
+      if (inflight.size >= 3) await Promise.race(inflight);
+    } catch (err) { errs++; console.error(err); toast(f.name + '：' + err.message, 5000); prog(); }
   }
+  await Promise.all(inflight); await saving;
   wakeLock.off();
-  await savePhotos(list);
+  await savePhotos(current());
   toast(`${done}枚を追加しました${errs ? `（${errs}枚は失敗）` : ''}`, 4000);
 }
 /* 映り込みチェック → 見つかった写真だけぼかしを入れて保存し直す */
