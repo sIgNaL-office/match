@@ -29,6 +29,7 @@ header.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bot
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.04em;cursor:pointer}
 .brand svg{width:30px;height:24px}
 .brand small{font-weight:500;color:var(--muted);letter-spacing:0}
+@media (max-width:420px){.brand small{display:none}.top nav button{padding:6px 8px}}
 .top nav{margin-left:auto;display:flex;gap:4px;align-items:center}
 .top nav button,.top nav a{font:inherit;font-size:13px;border:0;background:transparent;color:var(--muted);padding:6px 10px;border-radius:999px;cursor:pointer;text-decoration:none}
 .top nav button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
@@ -112,7 +113,7 @@ table.cost tr.t td{font-weight:700;font-size:16px;border-bottom:0}
 <body>
 <header class="top" id="hdr" hidden><div class="in">
   <div class="brand" onclick="go('list')"><svg viewBox="0 0 60 48"><path d="M3 22 30 4l27 18" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 20a5 5 0 0 1 10 0v4H25z" fill="currentColor"/><rect x="25" y="26" width="4.5" height="5" fill="currentColor"/><rect x="30.5" y="26" width="4.5" height="5" fill="currentColor"/></svg>Sumika<small>棲み家</small></div>
-  <nav><button id="nList" onclick="go('list')">一覧</button><button id="nUp" onclick="go('upload')">写真</button><button id="nNew" onclick="go('new')">＋登録</button><button id="upBadge" hidden onclick="upBadgeClick()" style="background:var(--accent-soft);color:var(--accent);font-weight:600"></button><button id="nMenu" onclick="menu()">…</button></nav>
+  <nav><button id="nList" onclick="go('list')">一覧</button><button id="nCand" onclick="go('cand')">撮影</button><button id="nUp" onclick="go('upload')">写真</button><button id="nNew" onclick="go('new')">＋登録</button><button id="upBadge" hidden onclick="upBadgeClick()" style="background:var(--accent-soft);color:var(--accent);font-weight:600"></button><button id="nMenu" onclick="menu()">…</button></nav>
 </div></header>
 <main class="wrap" id="app"><div class="center"><span><span class="spin"></span> 読み込み中…</span></div></main>
 <div id="modal"></div>
@@ -487,10 +488,11 @@ function boot() {
 }
 function refreshList() { return api('init').then(d => { Object.assign(S, d); try { ls.set('sm_init', JSON.stringify(d)); } catch (e) {} }); }
 function go(v) {
-  S.view = v; $('#nList').classList.toggle('on', v === 'list'); $('#nNew').classList.toggle('on', v === 'new'); $('#nUp').classList.toggle('on', v === 'upload');
+  S.view = v; $('#nList').classList.toggle('on', v === 'list'); $('#nNew').classList.toggle('on', v === 'new'); $('#nUp').classList.toggle('on', v === 'upload'); $('#nCand').classList.toggle('on', v === 'cand');
   if (v === 'list') { history.replaceState(null, '', location.pathname); renderList(); }
   if (v === 'new') renderNew();
   if (v === 'upload') { history.replaceState(null, '', location.pathname); renderUpload(); }
+  if (v === 'cand') { history.replaceState(null, '', location.pathname); renderCands(); }
   window.scrollTo(0, 0);
 }
 
@@ -634,6 +636,52 @@ function showNewForm(d) {
     } catch (err) { fail(err); busy(b, false); }
   };
   $('#newForm').scrollIntoView({ behavior: 'smooth' });
+}
+
+/* ===== 撮影候補 ===== */
+const today = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 10); };
+const mdW = s => { if (!s) return ''; const d = new Date(s + 'T00:00:00'); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + '日月火水木金土'[d.getDay()] + '）'; };
+function renderCands() {
+  $('#app').innerHTML = `<h1>撮影候補</h1>
+    <div class="card"><b>候補を追加</b>
+      <label class="f req"><span>物件名</span><input id="cName" placeholder="例：ワコーレ第2マンション 302"></label>
+      <div class="grid2"><label class="f"><span>最寄駅</span><input id="cSta" placeholder="例：駒込"></label><label class="f"><span>駅から徒歩（分）</span><input id="cWalk" inputmode="numeric" placeholder="例：5"></label></div>
+      <label class="f"><span>メモ（任意）</span><input id="cMemo" placeholder="例：内見可・キーボックス"></label>
+      <button class="btn full" id="cAdd">追加</button></div>
+    <div id="cList"><div class="center" style="min-height:20vh"><span><span class="spin"></span> 読み込み中…</span></div></div>`;
+  $('#cAdd').onclick = async e => {
+    const b = e.currentTarget, c = { name: $('#cName').value.trim(), station: L.sta($('#cSta').value.trim()), walk: L.num($('#cWalk').value), memo: $('#cMemo').value.trim() };
+    if (!c.name) return toast('物件名を入れてください');
+    busy(b, true, '追加中…'); try { const r = await api('candSave', { cand: c }); S.cands = r.cands; ['#cName', '#cSta', '#cWalk', '#cMemo'].forEach(x => $(x).value = ''); toast('候補に追加しました'); drawCands(); } catch (err) { fail(err); } finally { busy(b, false); }
+  };
+  if (S.cands) drawCands();
+  api('cands').then(r => { S.cands = r.cands; if (S.view === 'cand') drawCands(); }).catch(fail);
+}
+function drawCands() {
+  const t = today(), list = (S.cands || []).slice().sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : (a.at < b.at ? -1 : 1));
+  const shooters = S.users.map(u => u.name);
+  $('#cList').innerHTML = list.length ? `<p class="muted">撮影予定日が近い順に並びます。撮影が終わったら「撮影完了」を押すと一覧から消えます。</p>` + list.map(c => {
+    const late = c.date && c.date < t, isToday = c.date === t;
+    return `<div class="card" data-c="${esc(c.id)}">
+      <div class="row"><b class="grow" style="font-size:16px">${esc(c.name)}</b>${c.date ? `<span class="chip ${late ? 'ng' : isToday ? 'warn' : 'ok'}">${isToday ? '今日 ' : ''}${mdW(c.date)}${c.shooter ? ' ' + esc(c.shooter) : ''}</span>` : '<span class="chip">予定日なし</span>'}</div>
+      <div class="muted">🚉 ${c.station ? esc(L.sta(c.station)) + '駅' : '駅 要確認'}${c.walk !== '' && c.walk != null ? ' 徒歩' + esc(c.walk) + '分' : ''}${c.memo ? '　' + esc(c.memo) : ''}</div>
+      <div class="grid2" style="margin-top:8px"><label class="f" style="margin:0"><span>撮影予定日</span><input type="date" data-cd value="${esc(c.date || '')}"></label>
+      <label class="f" style="margin:0"><span>撮影する人</span><select data-cs><option value="">未定</option>${shooters.map(n => `<option ${n === c.shooter ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
+      <div class="row" style="margin-top:8px"><button class="btn small ghost" data-csave>予定を保存</button><button class="btn small" data-cdone>撮影完了</button><span class="muted grow" style="text-align:right">登録：${esc(c.by || '')}</span></div></div>`;
+  }).join('') : '<p class="muted">撮影候補はありません。</p>';
+  document.querySelectorAll('[data-c]').forEach(card => {
+    const c = S.cands.find(x => x.id === card.dataset.c);
+    card.querySelector('[data-cd]').onchange = () => { if (!card.querySelector('[data-cs]').value) card.querySelector('[data-cs]').value = S.me.name; };
+    card.querySelector('[data-csave]').onclick = async e => {
+      const b = e.currentTarget; busy(b, true, '');
+      try { const r = await api('candSave', { cand: Object.assign({}, c, { date: card.querySelector('[data-cd]').value, shooter: card.querySelector('[data-cs]').value }) }); S.cands = r.cands; toast('予定を保存しました'); drawCands(); } catch (err) { fail(err); busy(b, false); }
+    };
+    card.querySelector('[data-cdone]').onclick = async e => {
+      if (!confirm('「' + c.name + '」を撮影完了にして、一覧から消しますか？')) return;
+      const b = e.currentTarget; busy(b, true, '');
+      try { const r = await api('candDone', { id: c.id }); S.cands = r.cands; drawCands(); toast('撮影完了にしました'); } catch (err) { fail(err); busy(b, false); }
+    };
+  });
 }
 
 /* ===== 写真アップロード（保存先の物件を選んでアップ） ===== */
@@ -797,7 +845,7 @@ async function zumenTool(box) {
 /* ===== 物件の詳細 ===== */
 function openProp(no, tab) {
   $('#app').innerHTML = '<div class="center"><span><span class="spin"></span> 読み込み中…</span></div>';
-  S.tab = tab || 'gaiyo'; S.view = 'detail'; ['#nList', '#nNew', '#nUp'].forEach(x => $(x).classList.remove('on'));
+  S.tab = tab || 'gaiyo'; S.view = 'detail'; ['#nList', '#nNew', '#nUp', '#nCand'].forEach(x => $(x).classList.remove('on'));
   api('get', { no }).then(r => { S.cur = r; location.hash = r.prop.no + (S.tab !== 'gaiyo' ? '/' + S.tab : ''); renderDetail(); window.scrollTo(0, 0); })
     .catch(e => { $('#app').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost" onclick="go('list')">一覧に戻る</button>`; });
 }
