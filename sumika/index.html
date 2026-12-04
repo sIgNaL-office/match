@@ -660,21 +660,28 @@ function renderCands() {
 function drawCands() {
   const t = today(), list = (S.cands || []).slice().sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : (a.at < b.at ? -1 : 1));
   const shooters = S.users.map(u => u.name);
-  $('#cList').innerHTML = list.length ? `<p class="muted">撮影予定日が近い順に並びます。撮影が終わったら「撮影完了」を押すと一覧から消えます。</p>` + list.map(c => {
+  $('#cList').innerHTML = list.length ? `<p class="muted">撮影予定日が近い順に並びます。「編集」で物件名・駅・メモを直せます。撮影が終わったら「撮影完了」を押すと一覧から消えます。</p>` + list.map(c => {
     const late = c.date && c.date < t, isToday = c.date === t;
     return `<div class="card" data-c="${esc(c.id)}">
       <div class="row"><b class="grow" style="font-size:16px">${esc(c.name)}</b>${c.date ? `<span class="chip ${late ? 'ng' : isToday ? 'warn' : 'ok'}">${isToday ? '今日 ' : ''}${mdW(c.date)}${c.shooter ? ' ' + esc(c.shooter) : ''}</span>` : '<span class="chip">予定日なし</span>'}</div>
       <div class="muted">🚉 ${c.station ? esc(L.sta(c.station)) + '駅' : '駅 要確認'}${c.walk !== '' && c.walk != null ? ' 徒歩' + esc(c.walk) + '分' : ''}${c.memo ? '　' + esc(c.memo) : ''}</div>
       <div class="grid2" style="margin-top:8px"><label class="f" style="margin:0"><span>撮影予定日</span><input type="date" data-cd value="${esc(c.date || '')}"></label>
       <label class="f" style="margin:0"><span>撮影する人</span><select data-cs><option value="">未定</option>${shooters.map(n => `<option ${n === c.shooter ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
-      <div class="row" style="margin-top:8px"><button class="btn small ghost" data-csave>予定を保存</button><button class="btn small" data-cdone>撮影完了</button><span class="muted grow" style="text-align:right">登録：${esc(c.by || '')}</span></div></div>`;
+      <div data-cedit hidden style="margin-top:8px">
+        <label class="f" style="margin:4px 0"><span>物件名</span><input data-cn value="${esc(c.name)}"></label>
+        <div class="grid2"><label class="f" style="margin:4px 0"><span>最寄駅</span><input data-cst value="${esc(L.sta(c.station || ''))}"></label><label class="f" style="margin:4px 0"><span>駅から徒歩（分）</span><input data-cw inputmode="numeric" value="${esc(c.walk == null ? '' : c.walk)}"></label></div>
+        <label class="f" style="margin:4px 0"><span>メモ</span><textarea data-cm rows="2">${esc(c.memo || '')}</textarea></label></div>
+      <div class="row" style="margin-top:8px"><button class="btn small ghost" data-ctoggle>編集</button><button class="btn small ghost" data-csave>保存</button><button class="btn small" data-cdone>撮影完了</button><span class="muted grow" style="text-align:right">登録：${esc(c.by || '')}</span></div></div>`;
   }).join('') : '<p class="muted">撮影候補はありません。</p>';
   document.querySelectorAll('[data-c]').forEach(card => {
     const c = S.cands.find(x => x.id === card.dataset.c);
     card.querySelector('[data-cd]').onchange = () => { if (!card.querySelector('[data-cs]').value) card.querySelector('[data-cs]').value = S.me.name; };
+    card.querySelector('[data-ctoggle]').onclick = e => { const ed = card.querySelector('[data-cedit]'); ed.hidden = !ed.hidden; e.currentTarget.textContent = ed.hidden ? '編集' : '編集を閉じる'; };
     card.querySelector('[data-csave]').onclick = async e => {
-      const b = e.currentTarget; busy(b, true, '');
-      try { const r = await api('candSave', { cand: Object.assign({}, c, { date: card.querySelector('[data-cd]').value, shooter: card.querySelector('[data-cs]').value }) }); S.cands = r.cands; toast('予定を保存しました'); drawCands(); } catch (err) { fail(err); busy(b, false); }
+      const b = e.currentTarget, q = x => card.querySelector(x), name = q('[data-cn]').value.trim();
+      if (!name) return toast('物件名を入れてください');
+      busy(b, true, '');
+      try { const r = await api('candSave', { cand: Object.assign({}, c, { name, station: L.sta(q('[data-cst]').value.trim()), walk: L.num(q('[data-cw]').value), memo: q('[data-cm]').value.trim(), date: q('[data-cd]').value, shooter: q('[data-cs]').value }) }); S.cands = r.cands; toast('保存しました'); drawCands(); } catch (err) { fail(err); busy(b, false); }
     };
     card.querySelector('[data-cdone]').onclick = async e => {
       if (!confirm('「' + c.name + '」を撮影完了にして、一覧から消しますか？')) return;
