@@ -480,7 +480,7 @@ function menu() {
     <p><button class="btn ghost full" onclick="closeModal();showLogin()">ログアウト</button></p><p><button class="btn full" onclick="closeModal()">閉じる</button></p>`);
 }
 function modal(html) { $('#modal').innerHTML = `<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">${html}</div></div>`; document.body.style.overflow = 'hidden'; }
-function closeModal() { $('#modal').innerHTML = ''; document.body.style.overflow = ''; }
+function closeModal(force) { if (!force && S.guard && !S.guard()) return; S.guard = null; $('#modal').innerHTML = ''; document.body.style.overflow = ''; }
 
 /* ===== 起動 ===== */
 function boot() {
@@ -1285,11 +1285,12 @@ async function editor(idx) {
   let img; try { img = await loadOriginal(x); } catch (err) { closeModal(); return fail(err); }
   const p = Object.assign({ ratio: S.ratio, zoom: 1, posX: 0, posY: 0, blurs: [] }, x.s || autoOf(img));
   p.blurs = (p.blurs || []).slice();
-  let mode = 'adj', drag = null, preview = null;
+  let mode = 'adj', drag = null, preview = null, dirty = false, saved = false;
   modal(`<div class="row"><b class="grow">${idx + 1}枚目を編集</b><button class="btn small ghost" onclick="closeModal()">閉じる</button></div>
     <div class="row" style="margin:8px 0"><button class="btn small" id="mAdj">調整</button><button class="btn small ghost" id="mBlur">ぼかし</button></div>
     <div class="ed"><div><canvas id="eC"></canvas><p class="muted" id="eHint"></p></div><div id="ePanel"></div></div>
-    <div class="row" style="margin-top:10px"><button class="btn ghost" id="eAuto">自動補正に戻す</button><button class="btn ghost" id="eDl">端末に保存（JPEG）</button><button class="btn grow" id="eSave">ドライブに保存</button></div><div id="eDlBox" class="row" style="margin-top:8px"></div><p class="muted">どちらも元の写真から高画質のJPEGで書き出します（iPhoneのブラウザの上限の約1,600万画素まで）。</p>`);
+    <div class="row" style="margin-top:10px"><button class="btn ghost" id="eAuto">自動補正に戻す</button><button class="btn ghost" id="eDl">上書きして端末にも保存</button><button class="btn grow" id="eSave">上書き保存</button></div><div id="eDlBox" class="row" style="margin-top:8px"></div><p class="muted">上書き保存すると、ドライブの写真がこの編集後の写真に置き換わり、次に誰が「選択した写真を端末に保存」しても編集後の写真が保存されます。元の写真は別に残っているので、いつでも編集し直せます（前の版はドライブの版履歴にも残ります）。書き出しは元の写真から高画質のJPEGで行います（iPhoneのブラウザの上限の約1,600万画素まで）。</p>`);
+  S.guard = () => { const ok = !dirty || confirm('上書き保存していない変更があります。保存せずに閉じますか？'); if (ok && saved) setTimeout(tabPhoto); return ok; };
   const cv = $('#eC'), cx = cv.getContext('2d');
   const draw = () => { preview = render(img, Object.assign({}, p, { blurs: [] }), 1100); cv.width = preview.width; cv.height = preview.height; paint(); };
   const paint = () => {
@@ -1307,24 +1308,34 @@ async function editor(idx) {
         '<p class="muted">色相・彩度は変えません。「縦の角度」は見上げて撮ったときの上すぼまり、「横の角度」は斜めから撮ったときのゆがみを直します。左右・上下の位置は、写真を少し拡大したときに動かせます。比率や位置を変えたときは、ぼかしの位置も確認してください。</p>'
       : `<p class="muted">ぼかし ${p.blurs.length}か所</p>${p.blurs.map((b, i) => `<div class="row" style="margin:4px 0"><span class="grow">${i + 1}. ${esc(b.what || '手動')}</span><button class="btn small ghost" data-rm="${i}">削除</button></div>`).join('')}`;
     document.querySelectorAll('[data-p]').forEach(r => r.oninput = () => {
-      const k = r.dataset.p; p[k] = PCT[k] ? Number(r.value) / 100 : Number(r.value); document.querySelector(`[data-v="${k}"]`).textContent = r.value;
+      const k = r.dataset.p; dirty = true; p[k] = PCT[k] ? Number(r.value) / 100 : Number(r.value); document.querySelector(`[data-v="${k}"]`).textContent = r.value;
       if ((k === 'posX' || k === 'posY') && (p.zoom || 1) < 1.08) { p.zoom = 1.12; const z = document.querySelector('[data-p="zoom"]'); if (z) { z.value = 1.12; document.querySelector('[data-v="zoom"]').textContent = '1.12'; } toast('位置を動かせるように、少し拡大しました'); }
       redraw();
     });
-    if ($('#eR')) $('#eR').onchange = e => { p.ratio = e.target.value; draw(); };
-    document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { p.blurs.splice(Number(b.dataset.rm), 1); panel(); paint(); });
+    if ($('#eR')) $('#eR').onchange = e => { p.ratio = e.target.value; dirty = true; draw(); };
+    document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { p.blurs.splice(Number(b.dataset.rm), 1); dirty = true; panel(); paint(); });
   };
   const pos = e => { const r = cv.getBoundingClientRect(); return { x: L.clamp((e.clientX - r.left) / r.width, 0, 1), y: L.clamp((e.clientY - r.top) / r.height, 0, 1) }; };
   cv.onpointerdown = e => { if (mode !== 'blur') return; drag = pos(e); cv.setPointerCapture(e.pointerId); };
   cv.onpointermove = e => { if (!drag) return; const q = pos(e); paint(); cx.strokeStyle = '#ff503c'; cx.lineWidth = 3; cx.strokeRect(Math.min(drag.x, q.x) * cv.width, Math.min(drag.y, q.y) * cv.height, Math.abs(q.x - drag.x) * cv.width, Math.abs(q.y - drag.y) * cv.height); };
-  cv.onpointerup = e => { if (!drag) return; const q = pos(e), b = { x: Math.min(drag.x, q.x), y: Math.min(drag.y, q.y), w: Math.abs(q.x - drag.x), h: Math.abs(q.y - drag.y), what: '手動' }; drag = null; if (b.w > 0.01 && b.h > 0.01) p.blurs.push(b); panel(); paint(); };
+  cv.onpointerup = e => { if (!drag) return; const q = pos(e), b = { x: Math.min(drag.x, q.x), y: Math.min(drag.y, q.y), w: Math.abs(q.x - drag.x), h: Math.abs(q.y - drag.y), what: '手動' }; drag = null; if (b.w > 0.01 && b.h > 0.01) { p.blurs.push(b); dirty = true; } panel(); paint(); };
   $('#mAdj').onclick = () => { mode = 'adj'; panel(); paint(); };
   $('#mBlur').onclick = () => { mode = 'blur'; panel(); paint(); };
-  $('#eAuto').onclick = () => { Object.assign(p, autoOf(img), { zoom: 1, posX: 0, posY: 0 }); panel(); draw(); };
+  $('#eAuto').onclick = () => { Object.assign(p, autoOf(img), { zoom: 1, posX: 0, posY: 0 }); dirty = true; panel(); draw(); };
+  // 編集後の写真でドライブの写真を置き換え（ファイルIDは同じなので、ほかの人のダウンロードもこの写真になる）
+  const commit = async c => {
+    const no = S.cur.prop.no, eb = await canvasBlobB64(c, JPGQ), tb = await thumbOf(c);
+    await api('upload', { no, name: `${no}_${(x.n || 'photo').replace(/\.\w+$/, '')}.jpg`, mime: 'image/jpeg', b64: eb, replaceId: x.e });
+    await api('upload', { no, name: `${no}_s.jpg`, mime: 'image/jpeg', b64: tb, replaceId: x.t });
+    S.thumbs[x.t] = tb; delete S.covers[no];
+    const a = (S.cur.prop.data.photos || []).slice(), i = a.findIndex(y => y.e === x.e);
+    a[i < 0 ? idx : i] = Object.assign({}, x, { s: JSON.parse(JSON.stringify(p)) });
+    await savePhotos(a, true); dirty = false; saved = true;
+  };
   $('#eDl').onclick = async e => {
-    const b = e.currentTarget; busy(b, true, '書き出し中…');
+    const b = e.currentTarget; busy(b, true, '上書き保存中…');
     try {
-      let c = render(img, p); const W = c.width, H = c.height; const blob = await canvasBlob(c, JPGQ); c.width = 0; c = null;
+      let c = render(img, p); const W = c.width, H = c.height; await commit(c); const blob = await canvasBlob(c, JPGQ); c.width = 0; c = null; toast('上書き保存しました');
       const f = new File([blob], `${S.cur.prop.no}_${String(idx + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }), can = navigator.canShare && navigator.canShare({ files: [f] });
       $('#eDlBox').innerHTML = (can ? '<button class="btn small" id="eShare">写真アプリに保存</button>' : '') + `<a class="btn small ghost" download="${f.name}" href="${URL.createObjectURL(f)}">ファイルとして保存</a><span class="muted">${W}×${H}px・${(blob.size / 1048576).toFixed(1)}MB</span>`;
       if (can) $('#eShare').onclick = () => navigator.share({ files: [f] }).catch(er => { if (er.name !== 'AbortError') toast('保存できませんでした：' + er.message); });
@@ -1332,7 +1343,7 @@ async function editor(idx) {
   };
   $('#eSave').onclick = async e => {
     const b = e.currentTarget; busy(b, true, '元の画質で書き出し中…');
-    try { await reRender(x, p, img); const a = ph.slice(); a[idx] = Object.assign({}, x, { s: p }); await savePhotos(a, true); closeModal(); tabPhoto(); toast('保存しました（前の版はドライブの版履歴に残っています）'); }
+    try { let c = render(img, p); await commit(c); c.width = 0; c = null; closeModal(true); tabPhoto(); toast('上書き保存しました。次からダウンロードすると編集後の写真になります'); }
     catch (err) { fail(err); busy(b, false); }
   };
   panel(); draw();
