@@ -124,6 +124,22 @@ canvas.bandpv{max-width:100%;box-shadow:0 2px 14px rgba(0,0,0,.15);background:#f
 .sheet .hl{background:var(--hl)}
 .sheet .bx{border:1.5px solid #9aa4a8;padding:14px 18px;margin-top:14px}
 .sheet table{border-collapse:collapse;width:100%}
+.sheet.iv{padding:40px 56px;font-size:12.5px}
+.iv-bar{position:absolute;left:0;right:0;top:0;height:10px;background:linear-gradient(90deg,#2b3864,#367069 60%,#5fa877)}
+.iv-co{width:290px;font-size:11px;line-height:1.7;position:relative}
+.iv-in{position:absolute;right:0;top:0;width:58px;height:58px;border:1px dashed #b5bdc0;border-radius:50%;color:#b5bdc0;display:flex;align-items:center;justify-content:center;font-size:12px}
+.iv-amt{margin-top:22px;display:flex;align-items:center;justify-content:space-between;border:2px solid #2b3864;border-radius:6px;padding:10px 18px}
+.iv-amt span{font-weight:700;color:#2b3864}.iv-amt b{font-size:26px;font-variant-numeric:tabular-nums}
+.iv-tbl th{background:#2b3864;color:#fff;font-weight:700;padding:6px 10px;text-align:left}
+.iv-tbl th+th{text-align:right}
+.iv-tbl td{border-bottom:1px solid #cfd6d8;padding:6px 10px;height:30px}
+.iv-sum{width:330px!important;margin:10px 0 0 auto}
+.iv-sum th{text-align:left;font-weight:400;padding:4px 10px;border-bottom:1px solid #e3e7e8}
+.iv-sum td{padding:4px 10px;border-bottom:1px solid #e3e7e8}
+.iv-sum .iv-tot th,.iv-sum .iv-tot td{font-weight:700;border-top:2px solid #367069;border-bottom:2px solid #367069;color:#2b3864;font-size:14px}
+.iv-box{border:1px solid #9aa4a8;border-radius:6px;padding:10px 14px;margin-top:16px;line-height:1.7}
+.iv-bh{font-weight:700;color:#367069;margin-bottom:4px}
+.iv-stamp{width:120px;border:1.5px dashed #9aa4a8;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:11px;color:#666;line-height:1.6}
 .sheet .ft{position:absolute;left:54px;right:54px;bottom:34px;display:flex;justify-content:space-between;align-items:flex-end;border-top:2px solid var(--teal);padding-top:8px;font-size:10.5px;color:#333}
 .sheet .ft .co{font-weight:700;font-size:12.5px;color:var(--navy)}
 .sheet .logo-img{height:46px}
@@ -551,7 +567,7 @@ const DEFAULT_SETTINGS={
   license:"東京都知事(1)第109339号", association:"", web:"",
   staff:"鈴木 耕介,代表取締役,070-2187-0328,suzuki@signal-0526.com\n比嘉 アルベルト,不動産流通事業部 主任,090-8079-1720,a.higa@signal-0526.com,higa.signal00@gmail.com",
   staffIdx:0, bandPct:14, bandPos:"bottom", bandY:43, bandPages:"sel", torihiki:"媒介",
-  logo:"", card:""
+  logo:"", card:"", invoiceNo:"", bank:""
 };
 let SET=Object.assign({},DEFAULT_SETTINGS,LS.get("sdesk_settings",{}));
 if(!SET._v3){ if(!/比嘉/.test(SET.staff||"")) SET.staff=(SET.staff||"").trim()+"\n比嘉 アルベルト,不動産流通事業部 主任,090-8079-1720,a.higa@signal-0526.com,higa.signal00@gmail.com"; SET._v3=1; }
@@ -1340,6 +1356,100 @@ DOCS.cover={ title:"送付状", file:()=>`送付状_${today()}.pdf`,
     </div>`;
   }
 };
+
+/* ---- 請求書・領収書 ---- */
+// 領収書（第17号の1文書・売上代金）の印紙税額。消費税を区分記載した場合は税抜金額で判定（国税庁 No.7105・7141）
+function stampReceipt(sales,other){
+  if(sales+other<5e4) return 0;
+  if(sales<=0) return 200;
+  const T=[[1e6,200],[2e6,400],[3e6,600],[5e6,1000],[1e7,2000],[2e7,4000],[3e7,6000],[5e7,1e4],[1e8,2e4],[2e8,4e4],[3e8,6e4],[5e8,1e5],[1e9,15e4]];
+  for(const [m,t] of T) if(sales<=m) return t; return 2e5;
+}
+const zen2han=s=>String(s??"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
+function invLines(txt){
+  return zen2han(txt).split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+    const m=l.match(/^(.*?)[\s,，、:：]+[¥￥]?([\d,，]+)\s*円?\s*(?:[,，、:：\s]+(非課税|不課税|立替金?|実費))?\s*$/);
+    if(!m) return {name:l,amt:0,cls:"tax",bad:true};
+    const t=m[3]||""; return {name:m[1].trim(),amt:num(m[2].replace(/[,，]/g,"")),cls:/立替|実費/.test(t)?"tatekae":/非課税|不課税/.test(t)?"free":"tax"};
+  });
+}
+DOCS.inv={ title:"請求書・領収書", file:()=>{ const v=docVals("inv"); return `${v.kind}_${(v.to||"").replace(/[\\/:*?"<>|\s]/g,"")||"宛名未入力"}_${String(v.date||today()).replace(/-/g,"")}.pdf`; },
+  fields:()=>[
+    {k:"kind",label:"種類",type:"select",opts:["請求書","領収書"],def:"請求書"},
+    {k:"no",label:"番号",def:()=>today().replace(/-/g,"")+"-01",hint:"社内の控えと照合する番号"},
+    {k:"date",label:"発行日",type:"date",def:today()},
+    {k:"txDate",label:"取引日（決済日・引渡し日など）",type:"date",def:"",hint:"インボイスの記載事項。空欄なら発行日"},
+    {k:"to",label:"宛名",def:""},
+    {k:"hon",label:"敬称",type:"select",opts:["御中","様"],def:"御中"},
+    {k:"subject",label:"件名／但し書き",def:()=>st.P.name?`${st.P.name} 仲介手数料`:"仲介手数料",hint:"領収書は「但し ○○として」に入ります"},
+    {k:"lines",label:"明細（1行1件：内容 金額 区分）",type:"textarea",def:()=>{ const p=num(st.P.price); return st.mode==="sale"&&p?`仲介手数料（${st.P.name||"物件"}）　${comma(brokerageBase(p*1e4,false))}`:"仲介手数料　"; },
+      ph:"例）仲介手数料（西日暮里6丁目）　1,000,000\n収入印紙代　10,000　立替金\n※区分を書かない行は消費税10%の対象。非課税・立替金は行末に書く"},
+    {k:"inMode",label:"明細の金額",type:"select",opts:["税抜で入力","税込で入力"],def:"税抜で入力"},
+    {k:"due",label:"お支払期限（請求書）",type:"date",def:""},
+    {k:"bank",label:"お振込先（請求書）",type:"textarea",def:()=>SET.bank||"",ph:"設定タブで登録すると自動で入ります"},
+    {k:"pay",label:"お支払方法（領収書）",type:"select",opts:["銀行振込","現金","小切手"],def:"銀行振込"},
+    {k:"paper",label:"領収書を紙で渡す（収入印紙の欄を出す）",type:"check",def:false},
+    {k:"note",label:"備考",type:"textarea",def:""},
+    {k:"staff",label:"担当",type:"select",opts:staffOpts(),def:String(SET.staffIdx)},
+  ],
+  calc(v){
+    const L=invLines(v.lines), inc=v.inMode==="税込で入力";
+    const sum=c=>L.filter(x=>x.cls===c).reduce((a,x)=>a+x.amt,0);
+    const t=sum("tax"); const tax=inc?Math.floor(t*10/110):Math.floor(t*0.1); const taxEx=inc?t-tax:t;
+    const free=sum("free"), tate=sum("tatekae"), total=taxEx+tax+free+tate;
+    const stamp=stampReceipt(taxEx+free,tate);
+    return {L,inc,taxEx,tax,free,tate,total,stamp,bad:L.some(x=>x.bad)};
+  },
+  render(v){
+    const s=staff(num(v.staff)), c=this.calc(v), rec=v.kind==="領収書", reg=String(SET.invoiceNo||"").trim();
+    const rows=c.L.map(x=>`<tr><td>${esc(x.name)}${x.cls==="free"?"　<span style='font-size:10.5px;color:#666'>（非課税）</span>":x.cls==="tatekae"?"　<span style='font-size:10.5px;color:#666'>（立替金・不課税）</span>":""}</td><td class="yen">${x.amt?comma(x.amt):""}</td></tr>`).join("");
+    const pad_=Math.max(0,(rec?4:8)-c.L.length);
+    const sumRows=`${c.taxEx||c.tax?`<tr><th>10%対象（税抜）</th><td class="yen">${yen(c.taxEx)}</td></tr><tr><th>消費税（10%）</th><td class="yen">${yen(c.tax)}</td></tr>`:""}${c.free?`<tr><th>非課税</th><td class="yen">${yen(c.free)}</td></tr>`:""}${c.tate?`<tr><th>立替金（不課税）</th><td class="yen">${yen(c.tate)}</td></tr>`:""}<tr class="iv-tot"><th>合計（税込）</th><td class="yen">${yen(c.total)}</td></tr>`;
+    const coBox=`<div class="iv-co">${logoHTML(40)}<b style="font-size:15px;color:#2b3864">${esc(SET.company)}</b><br>〒${esc(SET.zip)} ${esc(SET.address)}<br>TEL ${esc(SET.tel)}${SET.fax?`　FAX ${esc(SET.fax)}`:""}${reg?`<br>登録番号：${esc(reg)}`:""}<br>担当：${esc(s.name)}${s.mobile?`（${esc(s.mobile)}）`:""}<div class="iv-in">印</div></div>`;
+    const head=`<div class="iv-bar"></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-top:14px">
+        <h1 style="font-size:30px;letter-spacing:.4em;color:#2b3864">${rec?"領収書":"請求書"}</h1>
+        <div style="text-align:right;font-size:12px;line-height:1.8">No. ${esc(v.no)}<br>発行日：${jDate(v.date)}</div></div>
+      <div style="display:flex;justify-content:space-between;gap:24px;margin-top:22px">
+        <div style="flex:1"><div style="font-size:19px;border-bottom:1.5px solid #222;padding:0 4px 4px;min-height:34px">${esc(v.to)}<span style="font-size:15px;margin-left:10px">${esc(v.hon)}</span></div>
+          ${rec?"":`<div style="margin-top:14px">件名：${esc(v.subject)}</div><div style="margin-top:6px">下記のとおりご請求申し上げます。</div>`}</div>
+        ${coBox}</div>`;
+    const tx=`取引日：${jDate(v.txDate||v.date)}`;
+    if(!rec) return `<div class="sheet iv">${head}
+      <div class="iv-amt"><span>ご請求金額（税込）</span><b>${yen(c.total)}－</b></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:6px"><span>${tx}</span><span>${v.due?`お支払期限：${jDate(v.due)}`:""}</span></div>
+      <table class="iv-tbl" style="margin-top:12px"><tr><th>内容</th><th style="width:170px">金額（${c.inc?"税込":"税抜"}）</th></tr>${rows}${"<tr><td>&nbsp;</td><td></td></tr>".repeat(pad_)}</table>
+      <table class="iv-sum">${sumRows}</table>
+      ${v.bank?`<div class="iv-box"><div class="iv-bh">お振込先</div>${nl2br(v.bank)}<div style="font-size:10.5px;color:#555;margin-top:4px">※お振込手数料はご負担くださいますようお願い申し上げます。</div></div>`:""}
+      ${v.note?`<div class="iv-box"><div class="iv-bh">備考</div>${nl2br(v.note)}</div>`:""}
+    </div>`;
+    const stampBox=v.paper&&c.stamp?`<div class="iv-stamp">収入印紙<br><b>${comma(c.stamp)}円</b></div>`:"";
+    return `<div class="sheet iv">${head}
+      <div style="display:flex;gap:20px;align-items:stretch;margin-top:26px">
+        <div style="flex:1"><div class="iv-amt" style="margin-top:0"><span>金額</span><b>${yen(c.total)}－</b></div>
+          <div style="margin-top:12px;font-size:14px">但し　${esc(v.subject)}　として</div>
+          <div style="margin-top:6px;font-size:14px">上記正に領収いたしました。</div>
+          <div style="margin-top:10px;font-size:12px">${tx}　／　お支払方法：${esc(v.pay)}</div></div>
+        ${stampBox}</div>
+      <div class="iv-bh" style="margin-top:22px">内訳</div>
+      <table class="iv-tbl"><tr><th>内容</th><th style="width:170px">金額（${c.inc?"税込":"税抜"}）</th></tr>${rows}${"<tr><td>&nbsp;</td><td></td></tr>".repeat(pad_)}</table>
+      <table class="iv-sum">${sumRows}</table>
+      ${v.note?`<div class="iv-box"><div class="iv-bh">備考</div>${nl2br(v.note)}</div>`:""}
+    </div>`;
+  }
+};
+function paintInvCheck(){
+  const box=$("#ivChk"); if(!box) return; const v=docVals("inv"), c=DOCS.inv.calc(v), rec=v.kind==="領収書", W=[];
+  if(!String(SET.invoiceNo||"").trim()) W.push("インボイスの登録番号が未設定です。設定タブで「T＋13桁」を登録しないと適格請求書になりません（登録の有無は要確認）。");
+  if(!v.to) W.push("宛名が空欄です。");
+  if(c.bad) W.push("金額を読み取れない明細行があります（「内容　金額」の形で入力）。");
+  if(!c.total) W.push("金額が0円です。");
+  if(!rec&&!v.bank) W.push("お振込先が空欄です（設定タブで登録できます）。");
+  const st_=rec?(c.stamp?(v.paper?`収入印紙 ${comma(c.stamp)}円 が必要です（書類に印紙欄を出しています）。`:`紙で渡す場合は収入印紙 ${comma(c.stamp)}円 が必要です。PDFをメール等で送るだけなら印紙は不要とされています。`):"収入印紙は不要です（受取金額5万円未満）。"):"";
+  box.innerHTML=`<div class="kv"><span>10%対象（税抜）</span><b>${yen(c.taxEx)}</b><span>消費税</span><b>${yen(c.tax)}</b>${c.free?`<span>非課税</span><b>${yen(c.free)}</b>`:""}${c.tate?`<span>立替金</span><b>${yen(c.tate)}</b>`:""}<span style="font-weight:700">合計（税込）</span><b style="color:var(--teal);font-size:16px">${yen(c.total)}</b></div>`
+    +(st_?`<div class="muted" style="margin-top:6px">${st_}</div>`:"")
+    +W.map(w=>`<div class="status show err" style="margin-top:6px">${esc(w)}</div>`).join("");
+}
 
 function footer(s){
   return `<div class="ft"><div style="display:flex;gap:10px;align-items:center">${logoHTML(38)}<div><div class="co">${esc(SET.company)}</div>宅地建物取引業 ${esc(SET.license)}${SET.association?`　${esc(SET.association)}`:""}<br>〒${esc(SET.zip)} ${esc(SET.address)}</div></div>
@@ -2397,6 +2507,13 @@ function viewTools(v){
       <div class="out" id="aiOut" style="margin-top:8px"></div>
       <p class="note">図面に書かれていない事柄は書かない指示にしています。送る前に内容を確認してください。</p>
     </div>
+    <div class="card" style="grid-column:1/-1"><h3>請求書・領収書 <span class="tag">インボイス対応・印紙税を自動判定</span></h3>
+      <div class="two" style="grid-template-columns:minmax(300px,420px) 1fr">
+        <div>${docFormHTML("inv")}<div class="out" id="ivChk" style="margin-top:10px"></div><div class="row" style="margin-top:10px"><button class="btn" id="ivDl">PDFをダウンロード</button><button class="btn sm ghost" id="ivReset">自動値に戻す</button></div>
+          <p class="note">明細は1行1件で「内容　金額」。非課税・立替金（印紙代の立替など）は行末に「非課税」「立替金」と書きます。消費税は税率ごとに合計してから1回だけ端数を切り捨てます。</p></div>
+        <div class="pv-wrap">${previewHTML("inv")}</div>
+      </div>
+    </div>
     <div class="card" style="grid-column:1/-1"><h3>送付状（FAX・郵送）</h3>
       <div class="two" style="grid-template-columns:minmax(300px,420px) 1fr">
         <div>${docFormHTML("cover")}<div class="row" style="margin-top:10px"><button class="btn" id="cvDl">送付状PDFをダウンロード</button></div></div>
@@ -2433,11 +2550,16 @@ function viewTools(v){
   // cover
   bindDocForm("cover",()=>paintPreview("cover")); paintPreview("cover");
   $("#cvDl").onclick=()=>downloadDocs(["cover"],DOCS.cover.file());
+  // invoice / receipt
+  const ivUpd=()=>{ paintPreview("inv"); paintInvCheck(); };
+  bindDocForm("inv",ivUpd); ivUpd();
+  $("#ivDl").onclick=()=>downloadDocs(["inv"],DOCS.inv.file());
+  $("#ivReset").onclick=()=>{ Object.keys(st.touched).filter(k=>k.startsWith("inv.")).forEach(k=>delete st.touched[k]); st.docs.inv={}; const y=scrollY; viewTools(v); scrollTo(0,y); };
   buildToolNav(v);
 }
 function buildToolNav(v){
   const cards=$$(".tool-grid > .card",v); if(!cards.length) return;
-  const ICON={"仲介手数料":"¥","住宅ローン金利":"％","利回り":"📈","賃貸と購入":"⚖","返済計画表":"📅","借入可能額":"🏦","紹介文":"✍","送付状":"✉"};
+  const ICON={"仲介手数料":"¥","住宅ローン金利":"％","利回り":"📈","賃貸と購入":"⚖","返済計画表":"📅","借入可能額":"🏦","紹介文":"✍","送付状":"✉","請求書":"🧾"};
   const items=cards.map((c,i)=>{ const h=c.querySelector("h3"); const t=(h.childNodes[0].textContent||"").trim().replace(/^今月の/,""); c.id="tool_"+i; c.classList.add("tool-anchor");
     const ic=Object.keys(ICON).find(k=>t.includes(k)); return {i,t,ic:ic?ICON[ic]:"•"}; });
   const nav=document.createElement("nav"); nav.className="tool-nav";
@@ -2597,6 +2719,8 @@ function viewSettings(v){
    <div class="card"><h3>会社情報</h3><div class="grid" style="grid-template-columns:1fr 1fr">
      ${F.map(([k,l,w])=>`<div class="f ${w?"wide":""}"><label>${l}</label><input data-s="${k}" value="${esc(SET[k])}"></div>`).join("")}
      <div class="f wide"><label>担当者（1行1名：氏名,役職,携帯,メール,ログイン用Googleアカウント）</label><textarea data-s="staff" style="min-height:110px">${esc(SET.staff)}</textarea></div>
+     <div class="f wide"><label>インボイス登録番号（請求書・領収書に表示）</label><input data-s="invoiceNo" value="${esc(SET.invoiceNo||"")}" placeholder="T＋13桁（国税庁の公表サイトで要確認）"></div>
+     <div class="f wide"><label>お振込先（請求書に表示）</label><textarea data-s="bank" style="min-height:70px" placeholder="例）○○銀行 ○○支店 普通 1234567 カ）シグナル">${esc(SET.bank||"")}</textarea></div>
      <div class="f"><label>既定の担当者</label><select data-s="staffIdx">${staffOpts().map(([i,n])=>`<option value="${i}" ${num(SET.staffIdx)===num(i)?"selected":""}>${esc(n)}</option>`).join("")}</select></div>
    </div>
    <p class="note warn">TEL・FAXは参考資料（旧所在地時代）の番号を初期値にしています。現在の番号に変わっていれば修正してください。</p>
@@ -3314,10 +3438,10 @@ function onDataChange(){
   paintPropSum();
   for(const id of Object.keys(DOCS)) syncDocForm(id);
   const t=st.tab; if(DOCS[t]){ paintPreview(t); if(t==="plan") paintPlanKv(); }
-  if(t==="tools"){ paintPreview("cover"); paintPreview("loan"); paintPreview("rvb"); }
+  if(t==="tools"){ paintPreview("cover"); paintPreview("loan"); paintPreview("rvb"); paintPreview("inv"); }
   if(t==="hazard") paintPreview("hazard");
 }
-let rz; window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{ const t=st.tab; if(DOCS[t]) paintPreview(t); if(t==="tools"){ paintPreview("cover"); paintPreview("loan"); paintPreview("rvb"); } if(t==="hazard") paintPreview("hazard"); },150)});
+let rz; window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{ const t=st.tab; if(DOCS[t]) paintPreview(t); if(t==="tools"){ paintPreview("cover"); paintPreview("loan"); paintPreview("rvb"); paintPreview("inv"); } if(t==="hazard") paintPreview("hazard"); },150)});
 
 /* ================= init ================= */
 paintHeaderLogo(); renderTabs(); renderPropForm(); applyPropOpen(); renderView();
