@@ -126,6 +126,11 @@ canvas.bandpv{max-width:100%;box-shadow:0 2px 14px rgba(0,0,0,.15);background:#f
 .sheet table{border-collapse:collapse;width:100%}
 .sheet.iv{padding:40px 56px;font-size:12.5px}
 .iv-bar{position:absolute;left:0;right:0;top:0;height:10px;background:linear-gradient(90deg,#2b3864,#367069 60%,#5fa877)}
+.iv-dn{width:auto!important;height:auto!important;border-radius:6px!important;padding:5px 8px;font-size:10px!important;line-height:1.45;text-align:center;color:#555!important;border:1px solid #9aa4a8!important}
+.iv-items .iv-r{display:grid;grid-template-columns:1fr 120px 96px 30px;gap:6px;margin-bottom:6px}
+.iv-items .iv-r input,.iv-items .iv-r select{width:100%;min-width:0}
+.iv-items .iv-x{border:1px solid var(--line);background:#fff;border-radius:8px;color:#a33;font-size:16px;cursor:pointer}
+@media(max-width:560px){.iv-items .iv-r{grid-template-columns:1fr 92px 30px}.iv-items .iv-r select{grid-column:1/3}}
 .iv-co{width:290px;font-size:11px;line-height:1.7;position:relative}
 .iv-in{position:absolute;right:0;top:0;width:58px;height:58px;border:1px dashed #b5bdc0;border-radius:50%;color:#b5bdc0;display:flex;align-items:center;justify-content:center;font-size:12px}
 .iv-amt{margin-top:22px;display:flex;align-items:center;justify-content:space-between;border:2px solid #2b3864;border-radius:6px;padding:10px 18px}
@@ -655,6 +660,7 @@ function propFields(){ return [...PF_COMMON,...(st.mode==="sale"?PF_SALE:PF_RENT
 
 function fieldHTML(f,val,ctx){
   if(f.type==="sec") return `<div class="f wide fsec">${esc(f.label)}</div>`;
+  if(f.type==="items") return `<div class="f wide"><label>${esc(f.label)}</label><div class="iv-items" id="${ctx}__${f.k}"></div></div>`;
   const id=`${ctx}__${f.k}`;
   const cls=["f"]; if(f.wide)cls.push("wide"); if(f.type==="check")cls.push("chk");
   if(ctx!=="P"){ cls.push(st.touched[ctx+"."+f.k]?"touched":"auto"); }
@@ -1366,13 +1372,6 @@ function stampReceipt(sales,other){
   for(const [m,t] of T) if(sales<=m) return t; return 2e5;
 }
 const zen2han=s=>String(s??"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
-function invLines(txt){
-  return zen2han(txt).split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
-    const m=l.match(/^(.*?)[\s,，、:：]+[¥￥]?([\d,，]+)\s*円?\s*(?:[,，、:：\s]+(非課税|不課税|立替金?|実費))?\s*$/);
-    if(!m) return {name:l,amt:0,cls:"tax",bad:true};
-    const t=m[3]||""; return {name:m[1].trim(),amt:num(m[2].replace(/[,，]/g,"")),cls:/立替|実費/.test(t)?"tatekae":/非課税|不課税/.test(t)?"free":"tax"};
-  });
-}
 DOCS.inv={ title:"請求書・領収書", file:()=>{ const v=docVals("inv"); return `${v.kind}_${(v.to||"").replace(/[\\/:*?"<>|\s]/g,"")||"宛名未入力"}_${String(v.date||today()).replace(/-/g,"")}.pdf`; },
   fields:()=>[
     {k:"kind",label:"種類",type:"select",opts:["請求書","領収書"],def:"請求書"},
@@ -1382,30 +1381,30 @@ DOCS.inv={ title:"請求書・領収書", file:()=>{ const v=docVals("inv"); ret
     {k:"to",label:"宛名",def:""},
     {k:"hon",label:"敬称",type:"select",opts:["御中","様"],def:"御中"},
     {k:"subject",label:"件名／但し書き",def:()=>st.P.name?`${st.P.name} 仲介手数料`:"仲介手数料",hint:"領収書は「但し ○○として」に入ります"},
-    {k:"lines",label:"明細（1行1件：内容 金額 区分）",type:"textarea",def:()=>{ const p=num(st.P.price); return st.mode==="sale"&&p?`仲介手数料（${st.P.name||"物件"}）　${comma(brokerageBase(p*1e4,false))}`:"仲介手数料　"; },
-      ph:"例）仲介手数料（西日暮里6丁目）　1,000,000\n収入印紙代　10,000　立替金\n※区分を書かない行は消費税10%の対象。非課税・立替金は行末に書く"},
+    {k:"items",label:"明細",type:"items",def:()=>{ const p=num(st.P.price); return [{name:st.P.name?`仲介手数料（${st.P.name}）`:"仲介手数料",amt:st.mode==="sale"&&p?brokerageBase(p*1e4,false):"",cls:"tax"}]; }},
     {k:"inMode",label:"明細の金額",type:"select",opts:["税抜で入力","税込で入力"],def:"税抜で入力"},
     {k:"due",label:"お支払期限（請求書）",type:"date",def:""},
     {k:"bank",label:"お振込先（請求書）",type:"textarea",def:()=>SET.bank||"",ph:"設定タブで登録すると自動で入ります"},
     {k:"pay",label:"お支払方法（領収書）",type:"select",opts:["銀行振込","現金","小切手"],def:"銀行振込"},
+    {k:"seal",label:"会社欄の右上",type:"select",opts:[["in","「印」の枠を出す"],["denshi","電子交付につき印紙不要"],["none","何も出さない"]],def:"in"},
     {k:"paper",label:"領収書を紙で渡す（収入印紙の欄を出す）",type:"check",def:false},
     {k:"note",label:"備考",type:"textarea",def:""},
     {k:"staff",label:"担当",type:"select",opts:staffOpts(),def:String(SET.staffIdx)},
   ],
   calc(v){
-    const L=invLines(v.lines), inc=v.inMode==="税込で入力";
+    const L=(Array.isArray(v.items)?v.items:[]).filter(x=>String(x.name||"").trim()||num(x.amt)).map(x=>({name:String(x.name||"").trim(),amt:num(zen2han(x.amt)),cls:x.cls||"tax"})), inc=v.inMode==="税込で入力";
     const sum=c=>L.filter(x=>x.cls===c).reduce((a,x)=>a+x.amt,0);
     const t=sum("tax"); const tax=inc?Math.floor(t*10/110):Math.floor(t*0.1); const taxEx=inc?t-tax:t;
     const free=sum("free"), tate=sum("tatekae"), total=taxEx+tax+free+tate;
     const stamp=stampReceipt(taxEx+free,tate);
-    return {L,inc,taxEx,tax,free,tate,total,stamp,bad:L.some(x=>x.bad)};
+    return {L,inc,taxEx,tax,free,tate,total,stamp,bad:L.some(x=>x.name&&!x.amt)};
   },
   render(v){
     const s=staff(num(v.staff)), c=this.calc(v), rec=v.kind==="領収書", reg=String(SET.invoiceNo||"").trim();
     const rows=c.L.map(x=>`<tr><td>${esc(x.name)}${x.cls==="free"?"　<span style='font-size:10.5px;color:#666'>（非課税）</span>":x.cls==="tatekae"?"　<span style='font-size:10.5px;color:#666'>（立替金・不課税）</span>":""}</td><td class="yen">${x.amt?comma(x.amt):""}</td></tr>`).join("");
     const pad_=Math.max(0,(rec?4:8)-c.L.length);
     const sumRows=`${c.taxEx||c.tax?`<tr><th>10%対象（税抜）</th><td class="yen">${yen(c.taxEx)}</td></tr><tr><th>消費税（10%）</th><td class="yen">${yen(c.tax)}</td></tr>`:""}${c.free?`<tr><th>非課税</th><td class="yen">${yen(c.free)}</td></tr>`:""}${c.tate?`<tr><th>立替金（不課税）</th><td class="yen">${yen(c.tate)}</td></tr>`:""}<tr class="iv-tot"><th>合計（税込）</th><td class="yen">${yen(c.total)}</td></tr>`;
-    const coBox=`<div class="iv-co">${logoHTML(40)}<b style="font-size:15px;color:#2b3864">${esc(SET.company)}</b><br>〒${esc(SET.zip)} ${esc(SET.address)}<br>TEL ${esc(SET.tel)}${SET.fax?`　FAX ${esc(SET.fax)}`:""}${reg?`<br>登録番号：${esc(reg)}`:""}<br>担当：${esc(s.name)}${s.mobile?`（${esc(s.mobile)}）`:""}<div class="iv-in">印</div></div>`;
+    const coBox=`<div class="iv-co">${logoHTML(40)}<b style="font-size:15px;color:#2b3864">${esc(SET.company)}</b><br>〒${esc(SET.zip)} ${esc(SET.address)}<br>TEL ${esc(SET.tel)}${SET.fax?`　FAX ${esc(SET.fax)}`:""}${reg?`<br>登録番号：${esc(reg)}`:""}<br>担当：${esc(s.name)}${s.mobile?`（${esc(s.mobile)}）`:""}${v.seal==="none"?"":v.seal==="denshi"?`<div class="iv-in iv-dn">電子交付につき<br>印紙不要</div>`:`<div class="iv-in">印</div>`}</div>`;
     const head=`<div class="iv-bar"></div>
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-top:14px">
         <h1 style="font-size:30px;letter-spacing:.4em;color:#2b3864">${rec?"領収書":"請求書"}</h1>
@@ -1438,11 +1437,27 @@ DOCS.inv={ title:"請求書・領収書", file:()=>{ const v=docVals("inv"); ret
     </div>`;
   }
 };
+function ivItemsEditor(onChange){
+  const box=$("#inv__items"); if(!box) return;
+  const get=()=>{ const v=docVals("inv"); return (Array.isArray(v.items)?v.items:[]).map(x=>Object.assign({},x)); };
+  const save=L=>{ st.docs.inv=st.docs.inv||{}; st.docs.inv.items=L; st.touched["inv.items"]=true; onChange(); };
+  const draw=()=>{ let L=get(); if(!L.length) L=[{name:"",amt:"",cls:"tax"}];
+    box.innerHTML=L.map((x,i)=>`<div class="iv-r" data-i="${i}"><input data-f="name" placeholder="内容（品目）" value="${esc(x.name||"")}"><input data-f="amt" inputmode="numeric" placeholder="金額（円）" value="${x.amt===""||x.amt==null?"":esc(comma(num(zen2han(x.amt))))}"><select data-f="cls">${[["tax","課税10%"],["free","非課税"],["tatekae","立替金"]].map(([k,t])=>`<option value="${k}" ${x.cls===k?"selected":""}>${t}</option>`).join("")}</select><button type="button" class="iv-x" title="この行を削除">×</button></div>`).join("")
+      +`<button type="button" class="btn sm ghost" id="ivAdd">＋ 品目を追加</button>`;
+    $$(".iv-r",box).forEach(r=>{ const i=num(r.dataset.i);
+      $$("[data-f]",r).forEach(el=>el.addEventListener("input",()=>{ const L=get(); while(L.length<=i) L.push({name:"",amt:"",cls:"tax"}); L[i][el.dataset.f]=el.dataset.f==="amt"?el.value.replace(/[^\d０-９]/g,""):el.value; save(L); }));
+      $("[data-f=amt]",r).addEventListener("blur",e=>{ const n=num(zen2han(e.target.value)); e.target.value=n?comma(n):""; });
+      $(".iv-x",r).onclick=()=>{ const L=get(); L.splice(i,1); save(L); draw(); }; });
+    $("#ivAdd").onclick=()=>{ const L=get(); L.push({name:"",amt:"",cls:"tax"}); save(L); draw(); const ins=$$(".iv-r input[data-f=name]",box); ins[ins.length-1].focus(); };
+  };
+  draw();
+}
 function paintInvCheck(){
   const box=$("#ivChk"); if(!box) return; const v=docVals("inv"), c=DOCS.inv.calc(v), rec=v.kind==="領収書", W=[];
   if(!String(SET.invoiceNo||"").trim()) W.push("インボイスの登録番号が未設定です。設定タブで「T＋13桁」を登録しないと適格請求書になりません（登録の有無は要確認）。");
   if(!v.to) W.push("宛名が空欄です。");
-  if(c.bad) W.push("金額を読み取れない明細行があります（「内容　金額」の形で入力）。");
+  if(c.bad) W.push("金額が空欄の明細があります。");
+  if(rec&&v.paper&&v.seal==="denshi") W.push("「紙で渡す」と「電子交付につき印紙不要」が両方選ばれています。どちらかにしてください。");
   if(!c.total) W.push("金額が0円です。");
   if(!rec&&!v.bank) W.push("お振込先が空欄です（設定タブで登録できます）。");
   const st_=rec?(c.stamp?(v.paper?`収入印紙 ${comma(c.stamp)}円 が必要です（書類に印紙欄を出しています）。`:`紙で渡す場合は収入印紙 ${comma(c.stamp)}円 が必要です。PDFをメール等で送るだけなら印紙は不要とされています。`):"収入印紙は不要です（受取金額5万円未満）。"):"";
@@ -2510,7 +2525,7 @@ function viewTools(v){
     <div class="card" style="grid-column:1/-1"><h3>請求書・領収書 <span class="tag">インボイス対応・印紙税を自動判定</span></h3>
       <div class="two" style="grid-template-columns:minmax(300px,420px) 1fr">
         <div>${docFormHTML("inv")}<div class="out" id="ivChk" style="margin-top:10px"></div><div class="row" style="margin-top:10px"><button class="btn" id="ivDl">PDFをダウンロード</button><button class="btn sm ghost" id="ivReset">自動値に戻す</button></div>
-          <p class="note">明細は1行1件で「内容　金額」。非課税・立替金（印紙代の立替など）は行末に「非課税」「立替金」と書きます。消費税は税率ごとに合計してから1回だけ端数を切り捨てます。</p></div>
+          <p class="note">明細は「＋ 品目を追加」で行を増やせます。印紙代の立替などは区分を「立替金」に。消費税は税率ごとに合計してから1回だけ端数を切り捨てます。</p></div>
         <div class="pv-wrap">${previewHTML("inv")}</div>
       </div>
     </div>
@@ -2552,7 +2567,7 @@ function viewTools(v){
   $("#cvDl").onclick=()=>downloadDocs(["cover"],DOCS.cover.file());
   // invoice / receipt
   const ivUpd=()=>{ paintPreview("inv"); paintInvCheck(); };
-  bindDocForm("inv",ivUpd); ivUpd();
+  bindDocForm("inv",ivUpd); ivItemsEditor(ivUpd); ivUpd();
   $("#ivDl").onclick=()=>downloadDocs(["inv"],DOCS.inv.file());
   $("#ivReset").onclick=()=>{ Object.keys(st.touched).filter(k=>k.startsWith("inv.")).forEach(k=>delete st.touched[k]); st.docs.inv={}; const y=scrollY; viewTools(v); scrollTo(0,y); };
   buildToolNav(v);
