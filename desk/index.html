@@ -72,6 +72,22 @@ main{max-width:1400px;margin:0 auto;padding:16px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .muted{color:var(--sub);font-size:12px}
 .note{font-size:12px;color:var(--sub);line-height:1.6}
+.acc-list{display:grid;gap:10px}
+.acc-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
+.acc-item .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.acc-item .hd b{font-size:14.5px;color:var(--navy)}
+.acc-item .cat{font-size:11px;background:var(--mint);color:var(--teal);padding:2px 8px;border-radius:999px}
+.acc-row{display:grid;grid-template-columns:72px 1fr auto;gap:6px 8px;align-items:center;margin-top:6px;font-size:13px}
+.acc-row .k{color:var(--sub);font-size:12px}
+.acc-row .v{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.acc-row .ops{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.acc-memo{font-size:12px;color:var(--sub);margin-top:6px;white-space:pre-wrap}
+.acc-allow{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+.f .acc-allow label{display:flex;gap:5px;align-items:center;margin:0;font-size:13px;color:var(--ink);white-space:nowrap}
+.f .acc-allow input{width:auto;margin:0}
+.f label.chk{color:var(--ink)}
+.f label.chk input{width:auto;margin:0}
+@media(max-width:640px){.acc-row{grid-template-columns:60px 1fr}.acc-row .ops{grid-column:1/-1;justify-content:flex-start}}
 .warn{color:var(--warn)}
 .pv-wrap{background:#e6eaec;border-radius:12px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}
 .pv{position:relative;box-shadow:0 2px 14px rgba(0,0,0,.15);background:#fff;overflow:hidden}
@@ -682,8 +698,8 @@ function renderPropForm(){
 
 /* ================= tabs ================= */
 const TABS={
-  sale:[["band","帯替え図面"],["search","物件検索"],["plan","資金計画書"],["satei","査定書"],["hazard","ハザードマップ"],["naiken","内見依頼書"],["kaitsuke","買付証明書"],["tools","便利ツール"],["settings","設定"]],
-  rent:[["band","帯替え図面"],["search","物件検索"],["init","初期費用計算書"],["hazard","ハザードマップ"],["naiken","内見依頼書"],["tools","便利ツール"],["settings","設定"]],
+  sale:[["band","帯替え図面"],["search","物件検索"],["plan","資金計画書"],["satei","査定書"],["hazard","ハザードマップ"],["naiken","内見依頼書"],["kaitsuke","買付証明書"],["tools","便利ツール"],["acc","アカウントID"],["settings","設定"]],
+  rent:[["band","帯替え図面"],["search","物件検索"],["init","初期費用計算書"],["hazard","ハザードマップ"],["naiken","内見依頼書"],["tools","便利ツール"],["acc","アカウントID"],["settings","設定"]],
 };
 function renderTabs(){
   const T=TABS[st.mode]; if(!T.find(t=>t[0]===st.tab)) st.tab=T[0][0];
@@ -2094,6 +2110,7 @@ function renderView(){
   if(t==="hazard") return viewHazard(v);
   if(t==="tools") return viewTools(v);
   if(t==="settings") return viewSettings(v);
+  if(t==="acc") return viewAcc(v);
   if(t==="satei") return viewSatei(v);
   if(t==="search") return viewSearch(v);
   viewDoc(v,t);
@@ -2725,6 +2742,91 @@ async function ydMarket(){
 各数値の出典（サイト名・時点）を必ず書く。確認できない数値は書かない。300字以内。`,5);
     out.textContent=r.text.trim()+(r.sources&&r.sources.length?"\n\n出典："+r.sources.slice(0,4).map(x=>x.t).join("／"):"");
   }catch(e){ out.textContent="調べられませんでした："+e.message; }
+}
+
+/* ---------- アカウントID（業務サイトのURL・ID・パスワードの共有） ----------
+   保存先はサーバー（Apps Scriptのスクリプト プロパティ）。この端末・ブラウザには保存しない。
+   一覧にパスワードは入らず、「表示」「コピー」のときだけ取りに行く（サーバー側で閲覧記録を残す）。 */
+let DESK_USERS=[], DESK_ME=null;
+const ACC={items:[],admin:false,loaded:false,err:"",q:"",edit:null,shown:{}};
+const accIsReins=x=>/reins/i.test(x.url||"")||/レインズ|REINS/i.test(x.name||"");
+async function accLoad(v){ try{ const r=await api("acc",{op:"list"}); ACC.items=r.items||[]; ACC.admin=!!r.admin; ACC.err=""; }catch(e){ ACC.err=/不明な操作/.test(e.message)?"サーバー側（Apps Script）の更新がまだです。管理者に連絡してください。":e.message; } ACC.loaded=true; viewAcc(v); }
+function accAllowText(al){ if(!al) return ""; if(al.all) return "全員"; const n=[...(al.roles||[]).map(r=>"役割："+r),...(al.emails||[]).map(e=>{const u=DESK_USERS.find(x=>x.email===e);return u?u.name:e;})]; return n.length?n.join("、"):"管理者のみ"; }
+function viewAcc(v){
+  if(MODE!=="gas"){ v.innerHTML=`<div class="card"><h3>アカウントID</h3><p class="note">アカウントIDの一覧は、Googleアカウントでログインして使うホーム画面版（GitHub版）だけで使えます。<br><a href="https://signal-office.github.io/match/desk/" target="_blank" rel="noopener">sIgNaL desk（ホーム画面版）を開く ↗</a></p></div>`; return; }
+  if(!ACC.loaded){ v.innerHTML=`<div class="card"><h3>アカウントID</h3><p class="note">読み込み中…</p></div>`; accLoad(v); return; }
+  if(ACC.edit) return accForm(v);
+  const q=ACC.q.trim().toLowerCase();
+  const list=ACC.items.filter(x=>!q||[x.name,x.cat,x.url,x.memo].join(" ").toLowerCase().includes(q));
+  v.innerHTML=`<div class="card"><h3>アカウントID <span class="tag">業務サイトのURL・ID・パスワード</span></h3>
+    ${ACC.err?`<p class="note warn">${esc(ACC.err)}</p>`:""}
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input id="accQ" placeholder="サイト名・分類で絞り込み" value="${esc(ACC.q)}" style="flex:1;min-width:180px;padding:9px 10px;border:1px solid var(--line);border-radius:8px">
+      <button class="btn sm ghost" id="accReload">再読み込み</button>${ACC.admin?`<button class="btn sm" id="accNew">＋ サイトを登録</button>`:""}</div>
+    <p class="note">パスワードは「表示」「コピー」を押したときだけサーバーから取り出し、誰がいつ見たかを記録します。パスワードを他の人に送ったり、メモに書き写したりしないでください。${ACC.admin?"<br>管理者は全件が見えます。営業・エージェントには「見られる人」に入っているサイトだけが表示されます。":""}</p>
+    <div class="acc-list">${list.length?list.map(x=>`<div class="acc-item" data-id="${esc(x.id)}">
+      <div class="hd">${x.cat?`<span class="cat">${esc(x.cat)}</span>`:""}<b>${esc(x.name)}</b><span class="sp" style="flex:1"></span>
+        ${x.url?`<a class="btn sm ghost" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">サイトを開く ↗</a>`:""}
+        ${ACC.admin?`<button class="btn sm ghost" data-a="edit">編集</button>`:""}</div>
+      <div class="acc-row"><span class="k">ID</span><span class="v">${x.loginId?esc(x.loginId):'<span class="note">未登録</span>'}</span><span class="ops">${x.loginId?`<button class="btn sm ghost" data-a="cid">IDをコピー</button>`:""}</span>
+        <span class="k">パスワード</span><span class="v" data-pw>${accIsReins(x)?'<span class="note">保存しない（各自ログイン）</span>':x.hasPw?(ACC.shown[x.id]!=null?esc(ACC.shown[x.id]):"••••••••"):'<span class="note">未登録</span>'}</span>
+        <span class="ops">${x.hasPw&&!accIsReins(x)?`<button class="btn sm ghost" data-a="show">${ACC.shown[x.id]!=null?"隠す":"表示"}</button><button class="btn sm ghost" data-a="cpw">コピー</button>`:""}</span></div>
+      ${x.memo?`<div class="acc-memo">${esc(x.memo)}</div>`:""}
+      <div class="note" style="margin-top:4px">${ACC.admin?`見られる人：${esc(accAllowText(x.allow))}　／　`:""}更新：${esc(x.updatedAt||"")} ${esc(x.updatedBy||"")}</div>
+    </div>`).join(""):`<p class="note">${ACC.items.length?"条件に合うサイトがありません。":ACC.admin?"まだ登録がありません。「＋ サイトを登録」から追加してください。":"見られるサイトがまだありません。必要なときは管理者に依頼してください。"}</p>`}</div></div>`;
+  $("#accQ").oninput=e=>{ ACC.q=e.target.value; const pos=e.target.selectionStart; viewAcc(v); const i=$("#accQ"); i.focus(); try{i.setSelectionRange(pos,pos)}catch(_){} };
+  $("#accReload").onclick=()=>{ ACC.loaded=false; ACC.shown={}; viewAcc(v); };
+  $("#accNew")&&($("#accNew").onclick=()=>{ ACC.edit={allow:{all:false,roles:[],emails:[]}}; viewAcc(v); });
+  $$(".acc-item [data-a]").forEach(b=>b.onclick=async()=>{
+    const id=b.closest(".acc-item").dataset.id, x=ACC.items.find(i=>i.id===id), a=b.dataset.a;
+    if(a==="edit"){ ACC.edit=JSON.parse(JSON.stringify(x)); return viewAcc(v); }
+    if(a==="cid") return accCopy(x.loginId,"IDをコピーしました");
+    if(a==="show"&&ACC.shown[id]!=null){ delete ACC.shown[id]; return viewAcc(v); }
+    b.disabled=true;
+    try{ const r=await api("acc",{op:"reveal",id,how:a==="cpw"?"copy":"show"});
+      if(a==="cpw"){ await accCopy(r.pw,"パスワードをコピーしました（30秒後にクリップボードを空にします）"); setTimeout(()=>{ try{navigator.clipboard.writeText("")}catch(e){} },30000); }
+      else{ ACC.shown[id]=r.pw; viewAcc(v); setTimeout(()=>{ if(ACC.shown[id]!=null){ delete ACC.shown[id]; if(st.tab==="acc"&&!ACC.edit) viewAcc(v); } },30000); }
+    }catch(e){ toast(e.message,5000); } b.disabled=false;
+  });
+}
+async function accCopy(t,msg){ try{ await navigator.clipboard.writeText(t); toast(msg); }catch(e){ toast("コピーできませんでした。「表示」で確認してください",4000); } }
+function accForm(v){
+  const x=ACC.edit, isNew=!x.id, al=x.allow||{all:false,roles:[],emails:[]};
+  const roles=[...new Set(DESK_USERS.map(u=>u.role).filter(r=>r&&r!=="管理者"))];
+  v.innerHTML=`<div class="card"><h3>${isNew?"サイトを登録":"サイトを編集"}</h3>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="f"><label>サイト名（必須）</label><input id="afName" value="${esc(x.name||"")}" placeholder="例）ATBB"></div>
+      <div class="f"><label>分類</label><input id="afCat" value="${esc(x.cat||"")}" placeholder="例）業者サイト／ポータル／社内" list="afCats"><datalist id="afCats">${[...new Set(ACC.items.map(i=>i.cat).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join("")}</datalist></div>
+      <div class="f wide"><label>URL（ログイン画面）</label><input id="afUrl" value="${esc(x.url||"")}" placeholder="https://"></div>
+      <div class="f"><label>ログインID</label><input id="afId" value="${esc(x.loginId||"")}" autocomplete="off"></div>
+      <div class="f"><label>パスワード</label><input id="afPw" type="password" autocomplete="new-password" placeholder="${isNew?"":x.hasPw?"変更するときだけ入力（空欄なら今のまま）":"未登録"}">
+        ${!isNew&&x.hasPw?`<label class="chk" style="display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px"><input type="checkbox" id="afPwDel">パスワードを削除する</label>`:""}</div>
+      <div class="f wide"><label>メモ（パスワードは書かない）</label><textarea id="afMemo" style="min-height:60px" placeholder="例）契約名義・更新月・問い合わせ先など">${esc(x.memo||"")}</textarea></div>
+      <div class="f wide"><label>見られる人（管理者は常に見られます）</label>
+        <div class="acc-allow"><label><input type="checkbox" id="afAll" ${al.all?"checked":""}>利用者全員</label>
+          ${roles.map(r=>`<label><input type="checkbox" data-role="${esc(r)}" ${(al.roles||[]).includes(r)?"checked":""}>役割：${esc(r)}</label>`).join("")}</div>
+        <div class="acc-allow" style="margin-top:6px">${DESK_USERS.filter(u=>u.role!=="管理者").map(u=>`<label><input type="checkbox" data-email="${esc(u.email)}" ${(al.emails||[]).includes(u.email)?"checked":""}>${esc(u.name)}</label>`).join("")||'<span class="note">利用者を読み込めませんでした</span>'}</div>
+        <p class="note">何もチェックしないと管理者だけが見られます。業務委託のエージェントに見せるサイトは最小限にしてください。</p></div>
+    </div>
+    <p class="note warn" id="afReins" style="display:none">レインズはパスワードを保存しません（社内ルール：レインズのID・パスワードはアプリで扱わない）。URLだけ登録できます。</p>
+    <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="afSave">保存</button><button class="btn ghost" id="afCancel">戻る</button>
+      ${isNew?"":`<span style="flex:1"></span><button class="btn sm ghost" id="afDel" style="color:#b3261e;border-color:#b3261e">このサイトを削除</button>`}</div>
+    <p class="note">利用をやめた人がいるときは、その人が見られたサイトのパスワードを各サイトで変更してから、ここも更新してください。</p></div>`;
+  const chkReins=()=>{ const r=accIsReins({name:$("#afName").value,url:$("#afUrl").value}); $("#afReins").style.display=r?"":"none"; $("#afPw").disabled=r; };
+  $("#afName").oninput=chkReins; $("#afUrl").oninput=chkReins; chkReins();
+  $("#afCancel").onclick=()=>{ ACC.edit=null; viewAcc(v); };
+  $("#afSave").onclick=async()=>{
+    const pw=$("#afPw").value, del=$("#afPwDel")&&$("#afPwDel").checked;
+    const item={id:x.id||"",name:$("#afName").value,cat:$("#afCat").value,url:$("#afUrl").value,loginId:$("#afId").value,memo:$("#afMemo").value,
+      pwChange:!!(pw||del||isNew), pw:del?"":pw,
+      allow:{all:$("#afAll").checked,roles:$$("[data-role]").filter(c=>c.checked).map(c=>c.dataset.role),emails:$$("[data-email]").filter(c=>c.checked).map(c=>c.dataset.email)}};
+    if(accIsReins(item)){ item.pw=""; item.pwChange=true; }
+    if(!item.name.trim()) return toast("サイト名を入れてください");
+    $("#afSave").disabled=true;
+    try{ await api("acc",{op:"save",item}); toast("保存しました"); ACC.edit=null; ACC.loaded=false; ACC.shown={}; viewAcc(v); }
+    catch(e){ toast(e.message,5000); $("#afSave").disabled=false; }
+  };
+  $("#afDel")&&($("#afDel").onclick=async()=>{ if(!confirm(`「${x.name}」を削除します。元に戻せません。よろしいですか？`)) return;
+    try{ await api("acc",{op:"delete",id:x.id}); toast("削除しました"); ACC.edit=null; ACC.loaded=false; viewAcc(v); }catch(e){ toast(e.message,5000); } });
 }
 
 /* ---------- 設定 ---------- */
@@ -3464,7 +3566,7 @@ paintHeaderLogo(); renderTabs(); renderPropForm(); applyPropOpen(); renderView()
 if(MODE==="gas"){
   if(!TOKEN) showGate("login");
   else api("me").then(r=>{
-    const old=staffList(); const users=r.users||[];
+    const old=staffList(); const users=r.users||[]; DESK_USERS=users; DESK_ME=r.me||null;
     if(users.length){ SET.staff=users.map(u=>{ const o=old.find(x=>x.name.replace(/\s|　/g,"")===String(u.name).replace(/\s|　/g,""))||{};
         return [u.name,o.title||(u.role==="管理者"?"代表取締役":""),u.mobile||o.mobile||"",u.mail||o.mail||"",u.email].join(","); }).join("\n"); }
     const L=staffList(), idx=L.findIndex(x=>x.login===String(r.me&&r.me.email||"").toLowerCase());
