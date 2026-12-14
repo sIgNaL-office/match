@@ -2106,6 +2106,7 @@ async function saCsv(file){
 /* ================= views ================= */
 function renderView(){
   const v=$("#view"); const t=st.tab;
+  const pc=$("#propCard"); if(pc) pc.style.display=t==="acc"?"none":""; /* アカウントIDタブでは物件情報（マイソク読込）を出さない */
   if(t==="band") return viewBand(v);
   if(t==="hazard") return viewHazard(v);
   if(t==="tools") return viewTools(v);
