@@ -556,6 +556,7 @@ function card(p) {
     <div class="ph" data-cv="${p.no}" style="${S.covers[p.no] ? `background-image:url(data:image/jpeg;base64,${S.covers[p.no]})` : ''}"></div>
     <div class="grow"><div class="row"><span class="no">${p.no}</span><span class="chip ${esc(p.status)}">${esc(p.status)}</span>${p.adOK !== '可' ? `<span class="chip ${p.adOK === '不可' ? 'ng' : 'warn'}">広告${esc(p.adOK)}</span>` : ''}</div>
     <div class="nm">${esc(p.name || '（物件名未入力）')}${p.room ? ' ' + esc(p.room) : ''}</div>
+    ${p.shooter ? `<div class="muted">📷 撮影：${esc(p.shooter)}</div>` : ''}
     <div class="muted">${esc(p.ward)} ${p.station ? esc(p.station) + '駅' + (p.walk ? ' 徒歩' + p.walk + '分' : '') : ''}</div>
     <div class="muted">${p.rent ? L.yen(p.rent) : ''} ${esc(p.madori)} ${p.area ? p.area + '㎡' : ''}</div>
     <div class="row" style="gap:4px;margin:2px 0">${postChips(p)}</div>
@@ -571,6 +572,7 @@ const FIELDS = [
   ['元付・管理会社', [['kanriCompany', '会社名'], ['kanriTel', '電話番号', 'tel'], ['adFee', 'AD']]]
 ];
 function fieldVal(d, k) { const v = d[k]; return Array.isArray(v) ? (k === 'notes' ? v.join('\n') : v.join('、')) : (v == null ? '' : v); }
+const shooterOpts = cur => { const names = [...new Set(S.users.map(u => u.name).filter(Boolean).concat(cur ? [cur] : []))]; return names.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join(''); };
 function formHtml(d) {
   return FIELDS.map(([g, fs]) => `<h3>${g}</h3><div class="${g === '設備・注記' ? '' : 'grid2'}">${fs.map(([k, l, t]) => {
     t = t || ''; const v = fieldVal(d, k), need = /req/.test(t) && (v === '' || v == null);
@@ -623,14 +625,15 @@ function showNewForm(d) {
   $('#newForm').innerHTML = `<div class="card"><b>2. 内容を確認して登録</b>
     <p class="muted">「要確認」の項目は図面から読み取れなかったところです。推測では埋めていません。</p>
     <div class="grid2"><label class="f"><span>広告掲載の可否</span><select id="nAd">${['未確認', '可', '不可'].map(x => `<option ${x === ad ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-    <label class="f"><span>担当（投稿に表示）</span><select id="nTanto">${S.tantos.map(t => `<option ${t.tanto === S.me.name ? 'selected' : ''}>${esc(t.tanto)}</option>`).join('')}</select></label></div>
+    <label class="f"><span>担当（投稿に表示）</span><select id="nTanto">${S.tantos.map(t => `<option ${t.tanto === S.me.name ? 'selected' : ''}>${esc(t.tanto)}</option>`).join('')}</select></label>
+    <label class="f"><span>撮影者</span><select id="nShoot">${shooterOpts(S.me.name)}</select></label></div>
     ${d.adOK == null && S.newFile ? '<p class="alert">図面に広告掲載の可否が書かれていません。元付に確認してから「可」にしてください。</p>' : ''}
     <div id="nf">${formHtml(d)}</div>
-    <label class="f"><span>内見方法（キーボックスの場所・番号など。登録者・管理者・共有した人だけが見られます）</span><textarea id="nNaiken" rows="3"></textarea></label>
+    <label class="f"><span>内見方法（キーボックスの場所・番号など。利用者全員が見られます）</span><textarea id="nNaiken" rows="3"></textarea></label>
     <button class="btn full" id="nSave">登録して物件番号を発行</button></div>`;
   $('#nSave').onclick = async e => {
     const b = e.currentTarget, data = readForm($('#nf'));
-    data.tanto = $('#nTanto').value;
+    data.tanto = $('#nTanto').value; data.shooter = $('#nShoot').value;
     busy(b, true, '登録中…');
     try {
       let r = await api('save', { data, adOK: $('#nAd').value, naiken: $('#nNaiken').value.trim() });
@@ -887,13 +890,14 @@ function tabGaiyo() {
   const p = S.cur.prop, d = p.data;
   $('#tab').innerHTML = `<div class="card">
     <div class="grid2"><label class="f"><span>広告掲載の可否</span><select id="gAd">${['未確認', '可', '不可'].map(x => `<option ${x === p.adOK ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-    <label class="f"><span>担当（投稿に表示）</span><select id="gTanto">${S.tantos.map(t => `<option ${t.tanto === (d.tanto || p.tanto) ? 'selected' : ''}>${esc(t.tanto)}</option>`).join('')}</select></label></div>
+    <label class="f"><span>担当（投稿に表示）</span><select id="gTanto">${S.tantos.map(t => `<option ${t.tanto === (d.tanto || p.tanto) ? 'selected' : ''}>${esc(t.tanto)}</option>`).join('')}</select></label>
+    <label class="f"><span>撮影者</span><select id="gShoot">${shooterOpts(d.shooter || p.shooter)}</select></label></div>
     ${p.adOK !== '可' ? '<p class="alert">広告掲載の可否が「可」になるまで、投稿文は作れません。</p>' : ''}
     <div id="gf">${formHtml(d)}</div>
     <button class="btn full" id="gSave">保存</button></div>
     <div class="card"><div class="row"><span class="grow muted">写真・図面の保存先</span><a class="btn small ghost" href="${esc(p.folderUrl)}" target="_blank">ドライブのフォルダ</a></div></div>`;
   $('#gSave').onclick = async e => {
-    const b = e.currentTarget, data = readForm($('#gf')); data.tanto = $('#gTanto').value;
+    const b = e.currentTarget, data = readForm($('#gf')); data.tanto = $('#gTanto').value; data.shooter = $('#gShoot').value;
     busy(b, true, '保存中…'); try { await saveData(data, { adOK: $('#gAd').value }); toast('保存しました'); renderDetail(); } catch (err) { fail(err); busy(b, false); }
   };
 }
@@ -935,13 +939,11 @@ function tabKakunin() {
       <div class="grid2">${S.statuses.map(s => `<button class="btn ${s === p.status ? '' : 'ghost'}" data-st="${s}">${s === p.status ? '✓ ' : ''}${s}</button>`).join('')}</div>
       <p class="muted">状況を確認したら、ボタンを押してください。押した日時が履歴に残ります（同じ状況のままでも押してください）。</p></div>
     ${p.status === '終了' ? endPanel() : ''}
-    <div class="card"><b>内見方法</b><p class="muted">キーボックスの場所・解除番号など。登録者・管理者・共有した人だけが見られ、見た記録が残ります。</p>
+    <div class="card"><b>内見方法</b><p class="muted">キーボックスの場所・解除番号など。利用者全員が見られます。表示すると見た記録が残ります。</p>
       <div id="nk">${p.hasNaiken ? '<button class="btn ghost" id="nkShow">表示する</button>' : ''}</div>
       <textarea id="nkT" rows="3" ${p.hasNaiken ? 'hidden' : ''} placeholder="例：1階ポスト横のキーボックス、解除番号 ○○○○"></textarea>
       <button class="btn small" id="nkSave" style="margin-top:6px" ${p.hasNaiken ? 'hidden' : ''}>内見方法を保存</button></div>
-    <div class="card"><b>共有</b><p class="muted">共有した人は、この物件をアプリで見られ、ドライブの写真フォルダも開けます。</p>
-      ${canShare ? `<div>${S.users.filter(u => u.email !== p.by).map(u => `<label class="row" style="margin:4px 0"><input type="checkbox" data-sh style="width:auto" value="${esc(u.email)}" ${p.share.includes(u.email) ? 'checked' : ''}> ${esc(u.name)} <span class="muted">${esc(u.email)}</span></label>`).join('') || '<p class="muted">共有できる利用者がいません。</p>'}</div><button class="btn small" id="shSave">共有先を保存</button>` : `<p class="muted">共有先を変えられるのは登録者と管理者です。</p>`}
-      <p class="muted" style="margin-top:8px">登録者：${esc((S.users.find(u => u.email === p.by) || {}).name || p.by)}</p></div>
+    <div class="card"><p class="muted" style="margin:0">登録者：${esc((S.users.find(u => u.email === p.by) || {}).name || p.by)}</p></div>
     <div class="card"><b>確認の履歴</b><ul class="hist">${S.cur.hist.map(h => `<li>${fmtDate(h.at)}　<span class="chip ${esc(h.status)}">${esc(h.status)}</span>　${esc(h.by)}${h.memo ? '　<span class="muted">' + esc(h.memo) + '</span>' : ''}</li>`).join('') || '<li class="muted">まだありません</li>'}</ul></div>`;
   document.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
     const s = b.dataset.st;
