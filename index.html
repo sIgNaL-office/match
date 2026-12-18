@@ -261,18 +261,22 @@ const specs = kind => S.specs[kind];
 const missingReq = (kind, r) => specs(kind).some(s => s.req && (r[s.k] === '' || r[s.k] == null));
 
 /* ===== ログイン ===== */
+// 別のGoogleアカウントに切り替える：いったんGoogleからログアウトしてから、ログイン画面（アカウントの選択）に進む
+const SWITCH_URL = BOOT.loginUrl ? 'https://accounts.google.com/Logout?continue=' + encodeURIComponent(BOOT.loginUrl) : '';
+const switchHelp = () => SWITCH_URL ? `<p class="sub" style="margin-top:18px">違うGoogleアカウントで確認されてしまうときは<br><a href="${esc(SWITCH_URL)}">別のGoogleアカウントでログインし直す</a></p><p class="sub" style="font-size:12px">※この端末のブラウザでGoogleからいったんログアウトし、登録したアカウントを選び直します（Gmailなども再ログインが必要になります）。</p>` : '';
 function showLogin(){
   $('#hdr').hidden = true;
   ls.set('sg_token', '');
   $('#app').innerHTML = `<div class="center"><img src="data:image/png;base64,${LOGO}" alt="sIgNaL"><h1>sIgNaL Match</h1>
-    ${BOOT.loginUrl ? `<p class="sub">Googleアカウントで本人確認をしてから開きます。</p><a class="btn" href="${esc(BOOT.loginUrl)}" >Googleアカウントで開始</a><p class="sub">確認は30日ごとに1回です。</p>`
+    ${BOOT.loginUrl ? `<p class="sub">Googleアカウントで本人確認をしてから開きます。</p><a class="btn" href="${esc(BOOT.loginUrl)}" >Googleアカウントで開始</a><p class="sub">確認は30日ごとに1回です。</p>${switchHelp()}`
     : `<p class="sub">ログインの設定がまだ終わっていません。管理者に連絡してください。</p>`}</div>`;
 }
 function showNoUser(email){
   $('#hdr').hidden = true;
   $('#app').innerHTML = `<div class="center"><img src="data:image/png;base64,${LOGO}" alt="sIgNaL"><h1>利用者に登録されていません</h1>
     <p class="sub">このGoogleアカウント（${esc(email)}）は、まだ利用者に登録されていません。管理者にこのアカウントを伝えて、登録してもらってください。</p>
-    ${BOOT.loginUrl ? `<a class="btn ghost" href="${esc(BOOT.loginUrl)}" >別のアカウントで開始</a>` : ''}</div>`;
+    ${SWITCH_URL ? `<a class="btn" href="${esc(SWITCH_URL)}">別のGoogleアカウントでログインし直す</a>
+    <p class="sub" style="font-size:12px">※この端末のブラウザでGoogleからいったんログアウトし、登録したアカウントを選び直します（Gmailなども再ログインが必要になります）。</p>` : ''}</div>`;
 }
 $('#logout').onclick = () => { TOKEN = ''; showLogin(); };
 
