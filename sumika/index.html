@@ -874,13 +874,29 @@ const TABS = [['gaiyo', '概要'], ['zumen', '募集図面'], ['photo', '写真'
 function renderDetail() {
   const p = S.cur.prop, d = p.data;
   $('#app').innerHTML = `
-    <div class="row" style="margin-top:4px"><span class="no" style="font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:18px">${p.no}</span><span class="chip ${esc(p.status)}">${esc(p.status)}</span><span class="chip ${p.adOK === '可' ? 'ok' : p.adOK === '不可' ? 'ng' : 'warn'}">広告${esc(p.adOK)}</span>${postChips(p)}</div>
+    <div class="row" style="margin-top:4px"><span class="no" style="font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:18px">${p.no}</span>${S.me.admin || p.by === S.me.email ? '<button class="btn small ghost" id="reNo" style="padding:2px 8px">番号変更</button>' : ''}<span class="chip ${esc(p.status)}">${esc(p.status)}</span><span class="chip ${p.adOK === '可' ? 'ok' : p.adOK === '不可' ? 'ng' : 'warn'}">広告${esc(p.adOK)}</span>${postChips(p)}</div>
     <h1 style="margin-top:2px">${esc(plabel(p))}</h1>
     <div class="muted">${esc(d.address || '')}</div>
     <div class="tabs">${TABS.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
     <div id="tab"></div>`;
+  if ($('#reNo')) $('#reNo').onclick = renumberProp;
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + p.no + (S.tab !== 'gaiyo' ? '/' + S.tab : '')); renderDetail(); });
   ({ gaiyo: tabGaiyo, zumen: tabZumen, photo: tabPhoto, text: tabText, cost: tabCost, kakunin: tabKakunin })[S.tab]();
+}
+async function renumberProp() {
+  const old = S.cur.prop.no;
+  if (UQ.items.some(x => x.no === old) || UQ.failed.some(x => x.no === old)) return toast('この物件の写真をアップロード中です。終わってから変更してください');
+  const v = prompt(`新しい物件番号を入力してください（今：${old}）\nドライブのフォルダ名・ファイル名の番号も変わります。投稿済みの文面にある番号は変わりません。`, old);
+  if (v == null || !v.trim() || pad4(Number(v.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)))) === old) return;
+  toast('番号を変更しています…', 30000);
+  try {
+    const r = await api('renumber', { no: old, newNo: v });
+    const nn = r.prop.no; S.cur = r;
+    const i = S.list.findIndex(x => x.no === old); if (i >= 0) S.list[i] = Object.assign({}, S.list[i], r.prop); else S.list.unshift(r.prop);
+    if (old in S.covers) { S.covers[nn] = S.covers[old]; delete S.covers[old]; }
+    history.replaceState(null, '', '#' + nn + (S.tab !== 'gaiyo' ? '/' + S.tab : ''));
+    toast(`物件番号を ${old} → ${nn} に変更しました`); renderDetail();
+  } catch (err) { fail(err); }
 }
 function syncList(prop) { const i = S.list.findIndex(x => x.no === prop.no); if (i >= 0) S.list[i] = Object.assign(S.list[i], prop); }
 function saveData(data, extra) { return api('save', Object.assign({ no: S.cur.prop.no, data }, extra || {})).then(r => { S.cur.prop = r.prop; S.cur.hist = r.hist; const i = S.list.findIndex(x => x.no === r.prop.no); if (i >= 0) S.list[i] = Object.assign(S.list[i], r.prop); return r; }); }
