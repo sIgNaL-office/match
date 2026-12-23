@@ -2312,22 +2312,26 @@ async function paintBand(){
   for(const pi of bandIdx()){ if(my!==bandPainting) return;
     const el=bbItemEl(it,pi,null,st.pages.length>1?`${pi+1}ページ目`:"プレビュー"); el.classList.add("one"); box.appendChild(el); await bbDrawItem(el,it,pi,900); }
 }
-/* 帯替えPDFのファイル名：未入力なら 賃貸「募集図面_○件」／売買「販売図面○件」 */
-function bandFileName(n){ return st.mode==="rent"?`募集図面_${n}件`:`販売図面${n}件`; }
+/* 帯替えPDFのファイル名：未入力なら 賃貸「募集図面_○件」／売買「販売図面_○件」 */
+function bandFileName(n){ return st.mode==="rent"?`募集図面_${n}件`:`販売図面_${n}件`; }
 function cleanFileName(s){ return String(s||"").trim().replace(/\.pdf$/i,"").trim(); }
-/* o.counts：件数の候補 [[件数,説明],…]（先頭が初期値）／o.each：ファイルごとに保存するときの元の名前。戻り値：名前（eachは配列）、やめたら null */
+/* o.counts：件数の候補 [[件数,説明],…]（先頭が初期値）／o.each：ファイルごとに保存するときの元の名前（o.pages：各ファイルのページ数。未入力どうしで同じ名前になったら (2)(3)… を付ける）。戻り値：名前（eachは配列）、やめたら null */
 function askFileName(o){ return new Promise(res=>{
-  const w=document.createElement("div"); w.className="sr-modal"; let n=o.counts?o.counts[0][0]:1;
+  const w=document.createElement("div"); w.className="sr-modal"; let n=o.counts?o.counts[0][0]:1, perPage=false;
+  const multi=o.each&&o.pages.some(x=>x>1), eachName=i=>bandFileName(perPage?o.pages[i]:1);
   const inp=(ph,i)=>`<div class="fn-i"><input type="text" data-fn="${i}" placeholder="${esc(ph)}" autocomplete="off" enterkeyhint="done"><span>.pdf</span></div>`;
   w.innerHTML=`<div class="sr-mbox"><div style="font-weight:700;font-size:15px">ファイル名を入力してください</div>
-    ${o.each?o.each.map((t,i)=>`<div class="fn-l">${i+1}. ${esc(t)}</div>${inp(t+"_sIgNaL",i)}`).join(""):`<div class="fn-l">ファイル名</div>${inp(bandFileName(n),0)}`}
+    ${o.each?o.each.map((t,i)=>`<div class="fn-l">${i+1}. ${esc(t)}</div>${inp(eachName(i),i)}`).join(""):`<div class="fn-l">ファイル名</div>${inp(bandFileName(n),0)}`}
     ${o.counts&&o.counts.length>1?`<div class="fn-l">物件数の数え方</div>${o.counts.map(([c,t],i)=>`<label class="ln-ck" style="display:flex;margin:4px 0"><input type="radio" name="fnCount" value="${c}"${i?"":" checked"}>${esc(t)}（${c}件）</label>`).join("")}`:""}
-    <div class="fn-n">${o.each?"入力しなかった図面は、薄い文字の名前（元のファイル名）で保存します。":`入力しない場合は「<b data-fd>${bandFileName(n)}</b>」で保存します。`}</div>
+    ${multi?`<div class="fn-l">物件数の数え方</div>${["1ファイル＝1物件","1ページ＝1物件"].map((t,i)=>`<label class="ln-ck" style="display:flex;margin:4px 0"><input type="radio" name="fnPer" value="${i}"${i?"":" checked"}>${t}</label>`).join("")}`:""}
+    <div class="fn-n">${o.each?"入力しなかった図面は、薄い文字の名前で保存します。同じ名前になるときは、2つ目から (2)、(3) を付けます。":`入力しない場合は「<b data-fd>${bandFileName(n)}</b>」で保存します。`}</div>
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost sm" data-r="0">やめる</button><button class="btn sm" data-r="1">PDFを作成して保存</button></div></div>`;
   document.body.appendChild(w);
   const ins=$$("[data-fn]",w);
   $$('[name="fnCount"]',w).forEach(x=>x.onchange=()=>{ n=num(x.value); ins[0].placeholder=bandFileName(n); $("[data-fd]",w).textContent=bandFileName(n); });
-  const done=ok=>{ w.remove(); if(!ok) return res(null); const v=ins.map(x=>cleanFileName(x.value)); res(o.each?v.map((t,i)=>t||o.each[i]+"_sIgNaL"):(v[0]||bandFileName(n))); };
+  $$('[name="fnPer"]',w).forEach(x=>x.onchange=()=>{ perPage=x.value==="1"; ins.forEach((e,i)=>e.placeholder=eachName(i)); });
+  const uniq=a=>{ const used=new Set(a.filter(Boolean)); return a.map((t,i)=>{ if(t) return t; const b=eachName(i); let m=b, k=2; while(used.has(m)) m=`${b}(${k++})`; used.add(m); return m; }); };
+  const done=ok=>{ w.remove(); if(!ok) return res(null); const v=ins.map(x=>cleanFileName(x.value)); res(o.each?uniq(v):(v[0]||bandFileName(n))); };
   $$("[data-r]",w).forEach(b=>b.onclick=()=>done(b.dataset.r==="1"));
   w.addEventListener("keydown",e=>{ if(e.isComposing||e.keyCode===229) return; if(e.key==="Escape") done(false); else if(e.key==="Enter"&&e.target.dataset.fn!==undefined){ e.preventDefault(); const i=ins.indexOf(e.target); if(i<ins.length-1) ins[i+1].focus(); else done(true); } });
   ins[0].focus();
@@ -2475,7 +2479,7 @@ async function downloadBatch(){
   const {jsPDF}=window.jspdf; const each=$("#bbOut").value==="each";
   const total=st.batch.reduce((a,it)=>a+bbIdx(it).length,0); let n=0, pdf=null;
   const nf=st.batch.length, byF=[nf,"1ファイル＝1物件"], byP=[total,"1ページ＝1物件"];
-  const fname=await askFileName(each?{each:st.batch.map(it=>it.name)}:{counts:total===nf?[byF]:nf===1?[byP,byF]:[byF,byP]}); if(!fname) return;
+  const fname=await askFileName(each?{each:st.batch.map(it=>it.name),pages:st.batch.map(it=>bbIdx(it).length)}:{counts:total===nf?[byF]:nf===1?[byP,byF]:[byF,byP]}); if(!fname) return;
   const addPage=(c)=>{ const land=c.width>c.height; const pw=land?297:210, ph=land?210:297;
     if(!pdf) pdf=new jsPDF({orientation:land?"l":"p",unit:"mm",format:"a4",compress:true}); else pdf.addPage("a4",land?"l":"p");
     const r=Math.min(pw/c.width,ph/c.height); const w=c.width*r,h=c.height*r; pdf.addImage(c.toDataURL("image/jpeg",0.88),"JPEG",(pw-w)/2,(ph-h)/2,w,h); };
