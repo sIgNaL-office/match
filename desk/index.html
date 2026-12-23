@@ -296,13 +296,13 @@ canvas.bandpv{max-width:100%;box-shadow:0 2px 14px rgba(0,0,0,.15);background:#f
 @media (max-width:700px){.tn-list{display:flex;overflow-x:auto;gap:6px;padding-bottom:2px;scrollbar-width:none}.tn-list::-webkit-scrollbar{display:none}.tn-list button{flex:none;padding:7px 10px;font-size:12.5px}.tn-list button span{width:22px;height:22px;font-size:12px}.tn-h{display:none}.tool-nav{padding:6px 0}}
 .bb-top{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:start}
 .bb-opt{display:grid;grid-template-columns:1fr 1fr;gap:10px}.bb-opt .row{grid-column:1/-1}
-.bb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:10px}
+.bb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:16px;margin-top:10px}
 .bb-item{align-self:start;background:#e6eaec;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
 .bb-item canvas{width:100%;height:auto}
 .bb-h{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#2b3864}.bb-h span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bb-x{border:0;background:#fff;border-radius:50%;width:24px;height:24px;cursor:pointer;color:#6b7a80;font-size:15px;line-height:24px;flex:none}
 .bb-reset{align-self:flex-start}
-@media (max-width:700px){.bb-top,.bb-opt{grid-template-columns:1fr}.bb-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+@media (max-width:700px){.bb-top,.bb-opt{grid-template-columns:1fr}.bb-list{grid-template-columns:minmax(0,1fr);gap:14px}}
 .sheet.in .pl-head h1{font-size:26px}
 .in-sec{font-size:13px;font-weight:700;color:#2b3864;margin-top:16px;display:flex;align-items:baseline;gap:10px}.in-sec small{font-size:10.5px;font-weight:500;color:#6b7a80}
 .in-bar{display:flex;height:16px;border-radius:8px;overflow:hidden;margin-top:7px;background:#eef2f2}
@@ -322,6 +322,11 @@ canvas.bandpv{max-width:100%;box-shadow:0 2px 14px rgba(0,0,0,.15);background:#f
 .bb-btns{display:flex;flex-wrap:wrap;gap:4px}.bb-btns .btn{padding:4px 8px;font-size:11.5px}
 .bb-src{align-self:flex-start;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fff;color:#6b7a80}
 .bb-src.auto{background:#eaf2ef;color:#367069}.bb-src.man{background:#2b3864;color:#fff}
+.bb-list .bb-h{font-size:13.5px}.bb-list .bb-ctl{background:#fff;border-radius:10px;padding:10px 12px;font-size:13px;gap:6px}.bb-list .bb-src{background:#eef1f2}.bb-list .bb-src.auto{background:#eaf2ef}
+.bb-list .bb-btns{gap:8px}.bb-list .bb-btns .btn{padding:8px 12px;font-size:13px}
+.bb-src.none,.bb-list .bb-src.none{background:#a1361b;color:#fff}.bb-btns .btn.bb-nb{color:#a1361b;border-color:#d9a99c}
+.bb-item.noband .bb-ctl label,.bb-item.noband .bb-pct,.bb-item.noband [data-mv],.bb-item.noband .bb-reset{display:none!important}.bb-item.noband .bb-btns .bb-nb{color:var(--teal);border-color:var(--teal)}
+.fn-l{font-size:12.5px;font-weight:700;color:#2b3864;margin:12px 0 4px;overflow-wrap:anywhere}.fn-i{display:flex;align-items:center;gap:6px}.fn-i input{flex:1;min-width:0;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:8px}.fn-n{font-size:12px;color:#55636a;line-height:1.6;margin-top:8px}
 #bandPv .bb-item.one{width:100%;max-width:900px;background:transparent;padding:0}
 #bandPv .bb-item.one .bb-ctl{background:#fff;border-radius:10px;padding:8px 12px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 14px}
 #bandPv .bb-item.one .bb-ctl label{gap:8px;white-space:nowrap}
@@ -2240,7 +2245,7 @@ function viewBand(v){
         <div class="row"><button class="btn" id="bbDl" disabled>まとめて帯替えPDFを保存</button><button class="btn sm ghost" id="bbClear">クリア</button></div>
       </div>
     </div>
-    <p class="note">取引態様・担当は上の設定を使います。帯の高さは図面ごとに業者帯を見つけて自動で合わせます。合っていない図面は、その図面の下にある「帯の高さ」と「▲上へ／▼下へ」で1枚ずつ微調整できます（ほかの図面には影響しません）。プレビューをタップすると、その位置に帯を移動します。</p>
+    <p class="note">取引態様・担当は上の設定を使います。帯の高さは図面ごとに業者帯を見つけて自動で合わせます。合っていない図面は、その図面の下にある「帯の高さ」と「▲上へ／▼下へ」で1枚ずつ微調整できます（ほかの図面には影響しません）。プレビューをタップすると、その位置に帯を移動します。帯がいらない図面は「帯を削除」を押すと、元の図面のまま出力します（元の業者帯も残ります）。</p>
     <div class="status" id="bbStatus"></div>
     <div id="bbList" class="bb-list"></div>
   </div>`;
@@ -2256,6 +2261,7 @@ async function drawBand(srcCanvas,ov){
   const W=srcCanvas.width, H=srcCanvas.height;
   const c=document.createElement("canvas"); c.width=W; c.height=H; const g=c.getContext("2d");
   g.drawImage(srcCanvas,0,0);
+  if(ov&&ov.none) return c; /* 帯なし：元の図面のまま */
   const bh=Math.round(H*num(BPCT)/100), y0=BP==="top"?0:BP==="custom"?Math.max(0,Math.min(H-bh,Math.round(H*num(BY)/100))):H-bh;
   g.fillStyle="#fff"; g.fillRect(0,y0,W,bh);
   // accent lines
@@ -2306,8 +2312,29 @@ async function paintBand(){
   for(const pi of bandIdx()){ if(my!==bandPainting) return;
     const el=bbItemEl(it,pi,null,st.pages.length>1?`${pi+1}ページ目`:"プレビュー"); el.classList.add("one"); box.appendChild(el); await bbDrawItem(el,it,pi,900); }
 }
+/* 帯替えPDFのファイル名：未入力なら 賃貸「募集図面_○件」／売買「販売図面○件」 */
+function bandFileName(n){ return st.mode==="rent"?`募集図面_${n}件`:`販売図面${n}件`; }
+function cleanFileName(s){ return String(s||"").trim().replace(/\.pdf$/i,"").trim(); }
+/* o.counts：件数の候補 [[件数,説明],…]（先頭が初期値）／o.each：ファイルごとに保存するときの元の名前。戻り値：名前（eachは配列）、やめたら null */
+function askFileName(o){ return new Promise(res=>{
+  const w=document.createElement("div"); w.className="sr-modal"; let n=o.counts?o.counts[0][0]:1;
+  const inp=(ph,i)=>`<div class="fn-i"><input type="text" data-fn="${i}" placeholder="${esc(ph)}" autocomplete="off" enterkeyhint="done"><span>.pdf</span></div>`;
+  w.innerHTML=`<div class="sr-mbox"><div style="font-weight:700;font-size:15px">ファイル名を入力してください</div>
+    ${o.each?o.each.map((t,i)=>`<div class="fn-l">${i+1}. ${esc(t)}</div>${inp(t+"_sIgNaL",i)}`).join(""):`<div class="fn-l">ファイル名</div>${inp(bandFileName(n),0)}`}
+    ${o.counts&&o.counts.length>1?`<div class="fn-l">物件数の数え方</div>${o.counts.map(([c,t],i)=>`<label class="ln-ck" style="display:flex;margin:4px 0"><input type="radio" name="fnCount" value="${c}"${i?"":" checked"}>${esc(t)}（${c}件）</label>`).join("")}`:""}
+    <div class="fn-n">${o.each?"入力しなかった図面は、薄い文字の名前（元のファイル名）で保存します。":`入力しない場合は「<b data-fd>${bandFileName(n)}</b>」で保存します。`}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost sm" data-r="0">やめる</button><button class="btn sm" data-r="1">PDFを作成して保存</button></div></div>`;
+  document.body.appendChild(w);
+  const ins=$$("[data-fn]",w);
+  $$('[name="fnCount"]',w).forEach(x=>x.onchange=()=>{ n=num(x.value); ins[0].placeholder=bandFileName(n); $("[data-fd]",w).textContent=bandFileName(n); });
+  const done=ok=>{ w.remove(); if(!ok) return res(null); const v=ins.map(x=>cleanFileName(x.value)); res(o.each?v.map((t,i)=>t||o.each[i]+"_sIgNaL"):(v[0]||bandFileName(n))); };
+  $$("[data-r]",w).forEach(b=>b.onclick=()=>done(b.dataset.r==="1"));
+  w.addEventListener("keydown",e=>{ if(e.isComposing||e.keyCode===229) return; if(e.key==="Escape") done(false); else if(e.key==="Enter"&&e.target.dataset.fn!==undefined){ e.preventDefault(); const i=ins.indexOf(e.target); if(i<ins.length-1) ins[i+1].focus(); else done(true); } });
+  ins[0].focus();
+}); }
 async function downloadBand(){
   if(!st.pages.length) return toast("先にマイソクを読み込んでください");
+  const np=bandIdx().length, fname=await askFileName({counts:np>1?[[np,"1ページ＝1物件"],[1,"全ページで1物件"]]:[[1,""]]}); if(!fname) return;
   setBandStatus("PDFを作成中…");
   try{
     const {jsPDF}=window.jspdf; let pdf=null;
@@ -2319,7 +2346,7 @@ async function downloadBand(){
       const r=Math.min(pw/c.width,ph/c.height); const w=c.width*r,h=c.height*r;
       pdf.addImage(c.toDataURL("image/jpeg",0.92),"JPEG",(pw-w)/2,(ph-h)/2,w,h);
     }
-    await saveFile(pdf.output("blob"),`販売図面_${st.P.name||"物件"}_sIgNaL.pdf`);
+    await saveFile(pdf.output("blob"),fname+".pdf");
     setBandStatus("");
   }catch(e){ setBandStatus("PDFの作成に失敗しました："+(e.message||e),true); }
 }
@@ -2380,7 +2407,10 @@ async function addBatch(files){
 }
 function bbIdx(it){ return $("#bbPages")&&$("#bbPages").value==="first"?[0]:it.pages.map((_,i)=>i); }
 /* その図面に使う帯の設定（手動 > 自動検出 > 全体の設定） */
+/* 帯なしの印は ov の "n"+ページ番号 に持つ（帯の位置の手動調整とは別。付け直すと元の位置に戻る） */
+function bbNone(it,pi){ return !!it.ov["n"+pi]; }
 function bbOv(it,pi){
+  if(bbNone(it,pi)) return {none:true};
   const m=it.ov[pi]; if(m) return m;
   const a=SET.bbAuto!==false&&it.auto&&it.auto[pi]; if(a) return {pos:"bottom",pct:Math.round(a.pct*2)/2};
   return null;
@@ -2389,10 +2419,11 @@ function bbEff(it,pi){ const o=bbOv(it,pi)||{}; return {pos:o.pos||SET.bandPos, 
 function bbSet(it,pi,patch){ const e=bbEff(it,pi); it.ov[pi]=Object.assign({pos:e.pos,pct:e.pct,y:e.pos==="custom"?e.y:(e.pos==="top"?0:100-e.pct)},patch); }
 async function bbDrawItem(el,it,pi,pw){
   pw=pw||+el.dataset.pw||300; el.dataset.pw=pw;
-  const c=await drawBand(it.pages[pi],bbOv(it,pi)); const r=pw/c.width; const t=el.querySelector("canvas");
+  const c=await drawBand(it.pages[pi],bbOv(it,pi)); if(el._off) return; const r=pw/c.width; const t=el.querySelector("canvas");
   t.width=pw; t.height=Math.round(c.height*r); t.getContext("2d").drawImage(c,0,0,t.width,t.height);
-  const e=bbEff(it,pi), src=it.ov[pi]?"手動で調整":(SET.bbAuto!==false&&it.auto&&it.auto[pi]?"自動（業者帯を検出）":"全体の設定");
-  el.querySelector(".bb-src").textContent=src; el.querySelector(".bb-src").className="bb-src "+(it.ov[pi]?"man":src.startsWith("自動")?"auto":"");
+  const none=bbNone(it,pi); el.classList.toggle("noband",none); el.querySelector(".bb-nb").textContent=none?"帯を付ける":"帯を削除";
+  const e=bbEff(it,pi), src=none?"帯なし（元の図面のまま）":it.ov[pi]?"手動で調整":(SET.bbAuto!==false&&it.auto&&it.auto[pi]?"自動（業者帯を検出）":"全体の設定");
+  el.querySelector(".bb-src").textContent=src; el.querySelector(".bb-src").className="bb-src "+(none?"none":it.ov[pi]?"man":src.startsWith("自動")?"auto":"");
   el.querySelector(".bb-pct").value=e.pct; el.querySelector(".bb-pv").textContent=e.pct+"%";
   el.querySelector(".bb-reset").classList.toggle("hide",!it.ov[pi]);
 }
@@ -2402,9 +2433,9 @@ function bbItemEl(it,pi,onRemove,title){
         <canvas class="bandpv" style="cursor:crosshair" title="タップした位置にこの図面の帯を移動"></canvas>
         <div class="bb-ctl"><span class="bb-src"></span>
           <label>帯の高さ <b class="bb-pv"></b></label><input type="range" class="bb-pct" min="5" max="30" step="0.5">
-          <div class="bb-btns"><button class="btn sm ghost" data-mv="-0.5" title="帯を上へ">▲ 上へ</button><button class="btn sm ghost" data-mv="0.5" title="帯を下へ">▼ 下へ</button><button class="btn sm ghost bb-reset hide">自動に戻す</button></div></div>`;
+          <div class="bb-btns"><button class="btn sm ghost" data-mv="-0.5" title="帯を上へ">▲ 上へ</button><button class="btn sm ghost" data-mv="0.5" title="帯を下へ">▼ 下へ</button><button class="btn sm ghost bb-reset hide">自動に戻す</button><button class="btn sm ghost bb-nb" title="この図面だけsIgNaLの帯を付けない／付け直す">帯を削除</button></div></div>`;
       const cv=el.querySelector("canvas");
-      cv.onclick=e=>{ const rc=cv.getBoundingClientRect(); const yPct=(e.clientY-rc.top)/rc.height*100; const pct=bbEff(it,pi).pct; bbSet(it,pi,{pos:"custom",y:Math.round((yPct-pct/2)*10)/10}); bbDrawItem(el,it,pi); };
+      cv.onclick=e=>{ if(bbNone(it,pi)) return; const rc=cv.getBoundingClientRect(); const yPct=(e.clientY-rc.top)/rc.height*100; const pct=bbEff(it,pi).pct; bbSet(it,pi,{pos:"custom",y:Math.round((yPct-pct/2)*10)/10}); bbDrawItem(el,it,pi); };
       const rg=el.querySelector(".bb-pct"); let tm;
       rg.oninput=()=>{ const v=num(rg.value), e=bbEff(it,pi); el.querySelector(".bb-pv").textContent=v+"%";
         // 下端／上端に揃えたまま高さだけ変える
@@ -2412,23 +2443,30 @@ function bbItemEl(it,pi,onRemove,title){
       el.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{ const e=bbEff(it,pi); const y0=e.pos==="custom"?e.y:(e.pos==="top"?0:100-e.pct);
         bbSet(it,pi,{pos:"custom",y:Math.max(0,Math.min(100-e.pct,Math.round((y0+num(b.dataset.mv))*10)/10))}); bbDrawItem(el,it,pi); });
       el.querySelector(".bb-reset").onclick=()=>{ delete it.ov[pi]; bbDrawItem(el,it,pi); };
+      el.querySelector(".bb-nb").onclick=()=>{ if(bbNone(it,pi)) delete it.ov["n"+pi]; else it.ov["n"+pi]=true; bbDrawItem(el,it,pi); };
       if(onRemove) el.querySelector(".bb-x").onclick=onRemove; else el.querySelector(".bb-x").remove();
   return el;
 }
-let bbPainting=0;
+let bbPainting=0, bbObs=null;
+/* プレビューを大きくした分、画面の近くにある図面だけ描いて、離れたら画像を手放す（スマホのメモリ対策） */
+function bbWatch(el,it,pi){
+  const cv=el.querySelector("canvas"), p=it.pages[pi]; cv.style.aspectRatio=p.width+" / "+p.height; cv.width=cv.height=1; el._off=true;
+  el._show=on=>{ if(on===!el._off) return; el._off=!on; if(on) bbDrawItem(el,it,pi,1100); else cv.width=cv.height=1; };
+  bbObs.observe(el);
+}
 async function paintBatch(){
   const box=$("#bbList"); if(!box) return; const my=++bbPainting;
-  $("#bbDl").disabled=!st.batch.length;
+  $("#bbDl").disabled=!st.batch.length; if(bbObs) bbObs.disconnect();
   if(!st.batch.length){ box.innerHTML=""; return; }
-  await document.fonts.ready;
+  await document.fonts.ready; if(my!==bbPainting) return;
+  bbObs=new IntersectionObserver(es=>es.forEach(e=>e.target._show(e.isIntersecting)),{rootMargin:"900px 0px"});
   const total=st.batch.reduce((a,it)=>a+bbIdx(it).length,0);
   box.innerHTML=`<div class="muted" style="grid-column:1/-1">${st.batch.length}ファイル・${total}ページ</div>`;
   for(let fi=0;fi<st.batch.length;fi++){ const it=st.batch[fi];
     for(const pi of bbIdx(it)){
       if(my!==bbPainting) return;
       const el=bbItemEl(it,pi,()=>{ st.batch.splice(fi,1); paintBatch(); }, `${it.name}${it.pages.length>1?`　p.${pi+1}`:""}`);
-      box.appendChild(el); await bbDrawItem(el,it,pi);
-      await new Promise(r=>setTimeout(r,0));
+      box.appendChild(el); bbWatch(el,it,pi);
     }
   }
 }
@@ -2436,16 +2474,19 @@ async function downloadBatch(){
   if(!st.batch.length) return;
   const {jsPDF}=window.jspdf; const each=$("#bbOut").value==="each";
   const total=st.batch.reduce((a,it)=>a+bbIdx(it).length,0); let n=0, pdf=null;
+  const nf=st.batch.length, byF=[nf,"1ファイル＝1物件"], byP=[total,"1ページ＝1物件"];
+  const fname=await askFileName(each?{each:st.batch.map(it=>it.name)}:{counts:total===nf?[byF]:nf===1?[byP,byF]:[byF,byP]}); if(!fname) return;
   const addPage=(c)=>{ const land=c.width>c.height; const pw=land?297:210, ph=land?210:297;
     if(!pdf) pdf=new jsPDF({orientation:land?"l":"p",unit:"mm",format:"a4",compress:true}); else pdf.addPage("a4",land?"l":"p");
     const r=Math.min(pw/c.width,ph/c.height); const w=c.width*r,h=c.height*r; pdf.addImage(c.toDataURL("image/jpeg",0.88),"JPEG",(pw-w)/2,(ph-h)/2,w,h); };
   try{
     $("#bbDl").disabled=true;
+    let fi=0;
     for(const it of st.batch){
       for(const pi of bbIdx(it)){ n++; bbStatus(`PDFを作成中… ${n}/${total}ページ`); addPage(await drawBand(it.pages[pi],bbOv(it,pi))); await new Promise(r=>setTimeout(r,0)); }
-      if(each){ await saveFile(pdf.output("blob"),`${it.name}_sIgNaL.pdf`); pdf=null; }
+      if(each){ await saveFile(pdf.output("blob"),fname[fi++]+".pdf"); pdf=null; }
     }
-    if(!each){ const d=new Date(); await saveFile(pdf.output("blob"),`販売図面_帯替え_${st.batch.length}件_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}.pdf`); }
+    if(!each){ await saveFile(pdf.output("blob"),fname+".pdf"); }
     bbStatus(`${st.batch.length}件・${total}ページの帯替えPDFを保存しました。`);
   }catch(e){ bbStatus("PDFの作成に失敗しました："+(e.message||e),true); }
   finally{ $("#bbDl").disabled=!st.batch.length; }
@@ -3451,9 +3492,9 @@ async function srPdf(type){
   const opt={cust:$("#srCust").value.trim(),staff:num($("#srStaff").value),tori:$("#srTori").value,links:$("#srLinkOut").checked,withZu:true};
   const s=staff(opt.staff), rent=st.mode==="rent";
   if(type==="cu"){
-    const un=L.filter(x=>!x.checked), ad=L.filter(x=>srAdOkBad(x.f)), lost=L.filter(x=>x.kind==="図面"&&!x.it);
+    const un=L.filter(x=>!x.checked), ad=L.filter(x=>srAdOkBad(x.f)), lost=L.filter(x=>x.kind==="図面"&&!x.it), nob=L.filter(x=>x.it&&x.it.pages.some((_,i)=>bbNone(x.it,i)));
     const nm=x=>"・"+(x.f.name||x.f.address||"物件名未入力");
-    const msg=[un.length&&`社内確認済みになっていない物件：\n${un.map(nm).join("\n")}`,ad.length&&`広告転載が不可・要確認の物件（図面の帯替え・お渡し前に元付の承諾が必要です）：\n${ad.map(x=>nm(x)+`（${x.f.adOk}）`).join("\n")}`,lost.length&&`図面の画像がない物件（一覧にだけ載ります。図面を付け直してください）：\n${lost.map(nm).join("\n")}`].filter(Boolean).join("\n\n");
+    const msg=[un.length&&`社内確認済みになっていない物件：\n${un.map(nm).join("\n")}`,ad.length&&`広告転載が不可・要確認の物件（図面の帯替え・お渡し前に元付の承諾が必要です）：\n${ad.map(x=>nm(x)+`（${x.f.adOk}）`).join("\n")}`,lost.length&&`図面の画像がない物件（一覧にだけ載ります。図面を付け直してください）：\n${lost.map(nm).join("\n")}`,nob.length&&`帯を削除した図面がある物件（元の業者帯・元付の連絡先がそのまま載ります）：\n${nob.map(nm).join("\n")}`].filter(Boolean).join("\n\n");
     if(msg&&!await srAsk(msg+"\n\nこのままお客様用の資料を作りますか？","このまま作る","やめる")) return;
   }
   srOutStatus("PDFを作成中…");
